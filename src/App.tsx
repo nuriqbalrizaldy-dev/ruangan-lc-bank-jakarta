@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { 
   CalendarDays, 
   PlusCircle, 
@@ -7,14 +7,15 @@ import {
   X,
   CheckCircle2,
   AlertCircle,
-  Download
+  Download,
+  FileArchive
 } from 'lucide-react';
 import { Booking, NavigationMenu, Room, LayoutConfig, ROOMS_MASTER, INITIAL_LAYOUTS_CONFIG } from './types';
 import { Sidebar } from './components/Sidebar';
 import { DashboardView } from './components/DashboardView';
 import { BookingFormView } from './components/BookingFormView';
 import { TimelineView } from './components/TimelineView';
-import { checkBookingCollision } from './utils/validation';
+import { checkMultiDayBookingCollision, getDateRangeList } from './utils/validation';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
 
 // Booking sekarang disimpan di Supabase (dibagi ke semua pengguna).
@@ -105,6 +106,8 @@ export default function App() {
   const [prefilledTime, setPrefilledTime] = useState<string | undefined>(undefined);
   const [prefilledDate, setPrefilledDate] = useState<string | undefined>(undefined);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [showSecretDownloadModal, setShowSecretDownloadModal] = useState(false);
+  const lastLogoClickRef = useRef<number>(0);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -112,6 +115,28 @@ export default function App() {
       setToastMessage(null);
     }, 3500);
   };
+
+  // Tombol rahasia: klik 2 kali cepat (<= 400ms) pada logo Bank Jakarta
+  const handleSecretLogoClick = () => {
+    const now = Date.now();
+    if (now - lastLogoClickRef.current <= 400) {
+      lastLogoClickRef.current = 0;
+      setShowSecretDownloadModal(true);
+    } else {
+      lastLogoClickRef.current = now;
+    }
+  };
+
+  useEffect(() => {
+    if (!showSecretDownloadModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowSecretDownloadModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showSecretDownloadModal]);
 
   // Ambil seluruh booking terbaru dari Supabase
   const fetchBookings = useCallback(async () => {
@@ -183,14 +208,24 @@ export default function App() {
     }
   }, [layouts]);
 
-  // Simpan booking baru ke Supabase. Mengembalikan ID baru, atau null jika gagal.
-  const handleAddBooking = async (newBookingData: Omit<Booking, 'id'>): Promise<number | null> => {
-    // Cek ulang bentrok terhadap data TERBARU di database (kalau ada orang lain
-    // yang baru saja memesan ruangan yang sama beberapa detik lalu).
+  // Simpan booking baru (1 hari atau multi-hari) ke Supabase. Mengembalikan daftar ID baru, atau null jika gagal.
+  const handleAddBooking = async (
+    newBookingData: Omit<Booking, 'id'>,
+    endDate?: string
+  ): Promise<number[] | null> => {
+    const effectiveEndDate = endDate || newBookingData.booking_date;
+    const datesToBook = getDateRangeList(newBookingData.booking_date, effectiveEndDate);
+
+    if (datesToBook.length === 0) {
+      showToast('Rentang tanggal peminjaman tidak valid.');
+      return null;
+    }
+
+    // Cek ulang bentrok terhadap data TERBARU di database pada seluruh rentang tanggal
     const { data: latest, error: latestError } = await supabase
       .from('bookings')
       .select('*')
-      .eq('booking_date', newBookingData.booking_date);
+      .in('booking_date', datesToBook);
 
     if (latestError) {
       console.error('Gagal memeriksa jadwal terbaru', latestError);
@@ -203,10 +238,11 @@ export default function App() {
         ? newBookingData.room_names
         : splitRoomNames(newBookingData.room_name);
 
-    const collision = checkBookingCollision(
+    const collision = checkMultiDayBookingCollision(
       (latest ?? []).map(rowToBooking),
       roomNames,
       newBookingData.booking_date,
+      effectiveEndDate,
       newBookingData.start_time,
       newBookingData.end_time
     );
@@ -217,48 +253,46 @@ export default function App() {
       return null;
     }
 
+    const rowsToInsert = datesToBook.map((dateStr) => ({
+      room_name: newBookingData.room_name,
+      floor: newBookingData.floor,
+      booking_date: dateStr,
+      start_time: newBookingData.start_time,
+      end_time: newBookingData.end_time,
+      booker_name: newBookingData.booker_name,
+      work_unit: newBookingData.work_unit,
+      room_layout: newBookingData.room_layout || 'Classroom',
+      event_name: newBookingData.event_name,
+      participant_count: newBookingData.participant_count
+    }));
+
     const { data, error } = await supabase
       .from('bookings')
-      .insert({
-        room_name: newBookingData.room_name,
-        floor: newBookingData.floor,
-        booking_date: newBookingData.booking_date,
-        start_time: newBookingData.start_time,
-        end_time: newBookingData.end_time,
-        booker_name: newBookingData.booker_name,
-        work_unit: newBookingData.work_unit,
-        room_layout: newBookingData.room_layout || 'Classroom',
-        event_name: newBookingData.event_name,
-        participant_count: newBookingData.participant_count
-      })
-      .select()
-      .single();
+      .insert(rowsToInsert)
+      .select();
 
-    if (error || !data) {
+    if (error || !data || data.length === 0) {
       console.error('Gagal menyimpan booking ke Supabase', error);
       showToast('Gagal menyimpan booking ke database. Silakan coba lagi.');
       return null;
     }
 
-    const saved = rowToBooking(data);
-    setBookings((prev) => (prev.some((b) => b.id === saved.id) ? prev : [saved, ...prev]));
-    showToast(`Peminjaman #${saved.id} (${saved.room_name}) berhasil disimpan!`);
-    return saved.id;
-  };
+    const savedList = data.map(rowToBooking);
+    setBookings((prev) => {
+      const existingIds = new Set(prev.map((b) => b.id));
+      const fresh = savedList.filter((s) => !existingIds.has(s.id));
+      return [...fresh.reverse(), ...prev];
+    });
 
-  const handleDeleteBooking = async (id: number) => {
-    const target = bookings.find((b) => b.id === id);
-
-    const { error } = await supabase.from('bookings').delete().eq('id', id);
-
-    if (error) {
-      console.error('Gagal menghapus booking dari Supabase', error);
-      showToast('Gagal membatalkan peminjaman. Silakan coba lagi.');
-      return;
+    if (savedList.length === 1) {
+      showToast(`Peminjaman #${savedList[0].id} (${savedList[0].room_name}) berhasil disimpan!`);
+    } else {
+      showToast(
+        `${savedList.length} hari peminjaman (${savedList[0].room_name}, ${datesToBook[0]} s.d. ${datesToBook[datesToBook.length - 1]}) berhasil disimpan!`
+      );
     }
 
-    setBookings((prev) => prev.filter((b) => b.id !== id));
-    showToast(`Peminjaman ID #${id} ${target ? `(${target.room_name})` : ''} telah dibatalkan.`);
+    return savedList.map((s) => s.id);
   };
 
   // Handler: Update Nama Ruangan & Kapasitas Maksimal
@@ -424,19 +458,16 @@ export default function App() {
       )}
 
       {/* Mobile Top Header with Bank Jakarta Logo */}
-      <header className="md:hidden bg-black text-white px-4 py-3 border-b border-zinc-800 flex items-center justify-between sticky top-0 z-40">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-white p-1.5 flex items-center justify-center shrink-0 border border-zinc-700 shadow-sm">
-            <img 
-              src="/assets/aistudio/Logo_Bank_Jakarta_new_OK_Logogram_6854f423.png" 
-              alt="Bank Jakarta Logo" 
-              className="w-full h-full object-contain"
-            />
-          </div>
+      <header className="md:hidden bg-black text-white px-4 py-2 border-b border-zinc-800 flex items-center justify-between sticky top-0 z-40">
+        <div className="flex items-center gap-2">
+          <img 
+            src="/assets/aistudio/Logo_Bank_Jakarta_new_OK_Logo_tagline_colored_1397e060.png" 
+            alt="Bank Jakarta - Membangun Masa Depan" 
+            onClick={handleSecretLogoClick}
+            draggable={false}
+            className="h-11 w-auto object-contain shrink-0 -ml-1.5 select-none"
+          />
           <div>
-            <span className="text-[10px] font-extrabold uppercase tracking-widest text-orange-400 block leading-tight">
-              BANK JAKARTA
-            </span>
             <h1 className="text-xs font-bold leading-tight text-white">Learning Center</h1>
           </div>
         </div>
@@ -487,14 +518,6 @@ export default function App() {
             <BarChart3 className="w-4 h-4" />
             <span>Timeline Ketersediaan</span>
           </button>
-          <a
-            href="/ruangan-lc-bank-jakarta.zip"
-            download="ruangan-lc-bank-jakarta.zip"
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold text-left bg-zinc-900 text-orange-400 border border-zinc-700"
-          >
-            <Download className="w-4 h-4 text-orange-400" />
-            <span>Download Semua File (.ZIP)</span>
-          </a>
         </div>
       )}
 
@@ -511,6 +534,7 @@ export default function App() {
             }
           }}
           bookingCount={bookings.length}
+          onSecretLogoClick={handleSecretLogoClick}
         />
       </div>
 
@@ -519,16 +543,13 @@ export default function App() {
         {/* Top Navbar */}
         <header className="hidden md:flex items-center justify-between px-8 py-3.5 bg-white border-b border-zinc-200 shadow-2xs">
           <div className="flex items-center gap-2.5 text-xs text-zinc-500 font-medium">
-            <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-md bg-white border border-zinc-200 p-0.5 flex items-center justify-center shadow-2xs">
-                <img 
-                  src="/assets/aistudio/Logo_Bank_Jakarta_new_OK_Logogram_6854f423.png" 
-                  alt="Bank Jakarta" 
-                  className="w-full h-full object-contain"
-                />
-              </div>
-              <span className="text-zinc-950 font-bold tracking-tight">Bank Jakarta</span>
-            </div>
+            <img 
+              src="/assets/aistudio/Logo_Bank_Jakarta_new_OK_Logo_tagline_3f0d67ff.png" 
+              alt="Bank Jakarta - Membangun Masa Depan" 
+              onClick={handleSecretLogoClick}
+              draggable={false}
+              className="h-8 w-auto object-contain select-none"
+            />
             <span className="text-zinc-300 font-normal">/</span>
             <span className="text-zinc-700 font-semibold">Gedung Learning Center</span>
             <span className="text-zinc-300 font-normal">/</span>
@@ -537,18 +558,6 @@ export default function App() {
               {currentMenu === 'booking' && 'Booking Ruangan Baru'}
               {currentMenu === 'timeline' && 'Timeline Ketersediaan'}
             </span>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            <a
-              href="/ruangan-lc-bank-jakarta.zip"
-              download="ruangan-lc-bank-jakarta.zip"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors shadow-xs shadow-red-600/30 cursor-pointer"
-              title="Download seluruh file proyek (.ZIP) siap upload ke GitHub"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Download Proyek (.ZIP)</span>
-            </a>
           </div>
         </header>
 
@@ -578,7 +587,6 @@ export default function App() {
               bookings={bookings}
               rooms={rooms}
               layouts={layouts}
-              onDeleteBooking={handleDeleteBooking}
               onNavigate={(menu) => setCurrentMenu(menu)}
             />
           )}
@@ -605,6 +613,81 @@ export default function App() {
           )}
         </div>
       </main>
+
+      {/* Secret Download ZIP Modal */}
+      {showSecretDownloadModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in"
+          onClick={() => setShowSecretDownloadModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white border border-zinc-200 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 bg-black text-white border-b border-zinc-800">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-red-600 to-orange-600 flex items-center justify-center">
+                  <FileArchive className="w-4 h-4 text-white" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold leading-tight">Menu Download Proyek</h3>
+                  <p className="text-[11px] text-zinc-400">Learning Center Bank Jakarta</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSecretDownloadModal(false)}
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+                aria-label="Tutup menu download"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <p className="text-xs text-zinc-600 leading-relaxed">
+                Unduh arsip file proyek terbaru dalam format <span className="font-semibold text-zinc-900">.ZIP</span> untuk keperluan backup atau deployment.
+              </p>
+
+              <div className="flex items-center gap-3 p-3 rounded-xl bg-zinc-50 border border-zinc-200">
+                <div className="w-9 h-9 rounded-lg bg-red-50 border border-red-100 flex items-center justify-center shrink-0">
+                  <FileArchive className="w-4 h-4 text-red-600" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-zinc-900 truncate">
+                    ruangan-lc-bank-jakarta.zip
+                  </p>
+                  <p className="text-[11px] text-zinc-500">
+                    Paket kode sumber &amp; aset aplikasi
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowSecretDownloadModal(false)}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 transition-colors"
+                >
+                  Tutup
+                </button>
+                <a
+                  href="/ruangan-lc-bank-jakarta.zip"
+                  download="ruangan-lc-bank-jakarta.zip"
+                  onClick={() => {
+                    setShowSecretDownloadModal(false);
+                    showToast('Mengunduh file proyek ruangan-lc-bank-jakarta.zip...');
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-white bg-gradient-to-r from-red-600 to-orange-600 hover:from-red-700 hover:to-orange-700 shadow-md shadow-red-600/20 transition-all"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download Proyek (.ZIP)</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

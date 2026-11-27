@@ -15,14 +15,14 @@ import {
   Layers
 } from 'lucide-react';
 import { Booking, NavigationMenu, RoomLayout, Room, LayoutConfig } from '../types';
-import { checkBookingCollision, validateBookingForm } from '../utils/validation';
+import { checkMultiDayBookingCollision, getDateRangeList, validateBookingForm } from '../utils/validation';
 import { getTodayDateString } from '../data/initialBookings';
 
 interface BookingFormViewProps {
   bookings: Booking[];
   rooms: Room[];
   layouts: LayoutConfig[];
-  onAddBooking: (booking: Omit<Booking, 'id'>) => Promise<number | null>;
+  onAddBooking: (booking: Omit<Booking, 'id'>, endDate?: string) => Promise<number[] | null>;
   onNavigate: (menu: NavigationMenu) => void;
   prefilledRoom?: string;
   prefilledTime?: string;
@@ -52,6 +52,7 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
     return defaultRoom ? [defaultRoom.name] : ['Ruang Meeting 1'];
   });
   const [bookingDate, setBookingDate] = useState<string>(prefilledDate || getTodayDateString(0));
+  const [endDate, setEndDate] = useState<string>(prefilledDate || getTodayDateString(0));
   const [startTime, setStartTime] = useState<string>(prefilledTime || '09:00');
   const [endTime, setEndTime] = useState<string>('11:00');
   const [bookerName, setBookerName] = useState<string>('');
@@ -62,7 +63,7 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
 
   // Validation feedback
   const [errors, setErrors] = useState<string[]>([]);
-  const [successBooking, setSuccessBooking] = useState<Booking | null>(null);
+  const [successBooking, setSuccessBooking] = useState<{ booking: Booking; endDate: string; ids: number[] } | null>(null);
   const [copiedPass, setCopiedPass] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -73,6 +74,20 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
   // Total Kapasitas Gabungan dari semua ruangan terpilih di lantai yang sama
   const combinedCapacity = selectedRoomsList.reduce((acc, curr) => acc + curr.capacity, 0) || 8;
   const combinedRoomName = selectedRoomNames.join(' + ');
+  const dateRangeList = getDateRangeList(bookingDate, endDate);
+  const totalDays = dateRangeList.length;
+
+  const handleStartDateChange = (newStart: string) => {
+    setBookingDate((prevStart) => {
+      setEndDate((prevEnd) => {
+        if (!prevEnd || prevEnd < newStart || prevEnd === prevStart) {
+          return newStart;
+        }
+        return prevEnd;
+      });
+      return newStart;
+    });
+  };
 
   const handleFloorChange = (floor: 1 | 2 | 3) => {
     setSelectedFloor(floor);
@@ -131,7 +146,8 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
       participantCount,
       roomLayout,
       combinedCapacity,
-      allowedLayoutNames
+      allowedLayoutNames,
+      endDate
     );
 
     if (formErrors.length > 0) {
@@ -140,11 +156,12 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
       return;
     }
 
-    // 2. Validasi bentrok (Overlapping Collision Detection) pada seluruh ruangan terpilih
-    const collisionCheck = checkBookingCollision(
+    // 2. Validasi bentrok (Overlapping Collision Detection) pada seluruh ruangan & rentang tanggal terpilih
+    const collisionCheck = checkMultiDayBookingCollision(
       bookings,
       selectedRoomNames,
       bookingDate,
+      endDate,
       startTime,
       endTime
     );
@@ -162,30 +179,33 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
   const handleFinalConfirmBooking = async () => {
     if (isSubmitting) return;
     setIsSubmitting(true);
-    let newId: number | null = null;
+    let createdIds: number[] | null = null;
     try {
-      newId = await onAddBooking({
-        room_name: combinedRoomName,
-        room_names: selectedRoomNames,
-        floor: selectedFloor,
-        booking_date: bookingDate,
-        start_time: startTime,
-        end_time: endTime,
-        booker_name: bookerName.trim(),
-        work_unit: workUnit.trim(),
-        room_layout: roomLayout,
-        event_name: eventName.trim(),
-        participant_count: participantCount,
-        created_at: new Date().toISOString()
-      });
+      createdIds = await onAddBooking(
+        {
+          room_name: combinedRoomName,
+          room_names: selectedRoomNames,
+          floor: selectedFloor,
+          booking_date: bookingDate,
+          start_time: startTime,
+          end_time: endTime,
+          booker_name: bookerName.trim(),
+          work_unit: workUnit.trim(),
+          room_layout: roomLayout,
+          event_name: eventName.trim(),
+          participant_count: participantCount,
+          created_at: new Date().toISOString()
+        },
+        endDate
+      );
     } catch (err) {
       console.error('Gagal menyimpan booking', err);
-      newId = null;
+      createdIds = null;
     } finally {
       setIsSubmitting(false);
     }
 
-    if (newId === null) {
+    if (!createdIds || createdIds.length === 0) {
       setShowConfirmModal(false);
       setErrors([
         'Booking tidak tersimpan. Jadwal mungkin baru saja diambil pengguna lain, atau koneksi internet bermasalah. Periksa jadwal terbaru lalu coba lagi.'
@@ -195,7 +215,7 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
     }
 
     const newBookingObject: Booking = {
-      id: newId,
+      id: createdIds[0],
       room_name: combinedRoomName,
       room_names: selectedRoomNames,
       floor: selectedFloor,
@@ -210,7 +230,11 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
     };
 
     setShowConfirmModal(false);
-    setSuccessBooking(newBookingObject);
+    setSuccessBooking({
+      booking: newBookingObject,
+      endDate,
+      ids: createdIds
+    });
 
     setBookerName('');
     setWorkUnit('');
@@ -220,8 +244,14 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
 
   const handleCopyPass = () => {
     if (!successBooking) return;
-    const isMulti = (successBooking.room_names && successBooking.room_names.length > 1) || successBooking.room_name.includes('+');
-    const text = `BUKTI PEMINJAMAN RUANGAN - LEARNING CENTER\nNomor ID: #${successBooking.id}\nRuangan: ${successBooking.room_name} (Lantai ${successBooking.floor})${isMulti ? ' [Ruangan Gabungan / Partisi Dibuka]' : ''}\nTanggal: ${successBooking.booking_date}\nJam: ${successBooking.start_time} - ${successBooking.end_time} WIB\nAgenda: ${successBooking.event_name}\nPeminjam: ${successBooking.booker_name}\nUnit Kerja: ${successBooking.work_unit}\nLayout Ruangan: ${successBooking.room_layout}\nJumlah Peserta: ${successBooking.participant_count} Orang (Total Kapasitas: ${combinedCapacity})`;
+    const { booking, endDate: bookedEndDate, ids } = successBooking;
+    const isMultiRoom = (booking.room_names && booking.room_names.length > 1) || booking.room_name.includes('+');
+    const isMultiDay = bookedEndDate && bookedEndDate > booking.booking_date;
+    const idLabel = ids.length > 1 ? ids.map((id) => `#${id}`).join(', ') : `#${booking.id}`;
+    const dateLabel = isMultiDay
+      ? `${booking.booking_date} s.d. ${bookedEndDate} (${ids.length} Hari)`
+      : booking.booking_date;
+    const text = `BUKTI PEMINJAMAN RUANGAN - LEARNING CENTER\nNomor ID: ${idLabel}\nRuangan: ${booking.room_name} (Lantai ${booking.floor})${isMultiRoom ? ' [Ruangan Gabungan / Partisi Dibuka]' : ''}\nTanggal: ${dateLabel}\nJam: ${booking.start_time} - ${booking.end_time} WIB${isMultiDay ? ' (per hari)' : ''}\nAgenda: ${booking.event_name}\nPeminjam: ${booking.booker_name}\nUnit Kerja: ${booking.work_unit}\nLayout Ruangan: ${booking.room_layout}\nJumlah Peserta: ${booking.participant_count} Orang (Total Kapasitas: ${combinedCapacity})`;
     navigator.clipboard.writeText(text);
     setCopiedPass(true);
     setTimeout(() => setCopiedPass(false), 2000);
@@ -268,7 +298,7 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
                   BANK JAKARTA LEARNING CENTER
                 </span>
                 <h3 className="text-base font-bold text-zinc-950">
-                  Peminjaman Berhasil Dikonfirmasi! (ID #{successBooking.id})
+                  Peminjaman Berhasil Dikonfirmasi! ({successBooking.ids.length > 1 ? `${successBooking.ids.length} Hari · ID #${successBooking.ids[0]} s.d. #${successBooking.ids[successBooking.ids.length - 1]}` : `ID #${successBooking.booking.id}`})
                 </h3>
                 <p className="text-xs text-orange-800 font-medium">
                   Jadwal telah tersimpan di database dan kalender reservasi.
@@ -288,8 +318,8 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
             <div>
               <span className="text-zinc-500 block font-medium">Ruangan & Lokasi:</span>
               <span className="font-bold text-zinc-950 flex items-center gap-1.5 flex-wrap">
-                {successBooking.room_name} (Lantai {successBooking.floor})
-                {((successBooking.room_names && successBooking.room_names.length > 1) || successBooking.room_name.includes('+')) && (
+                {successBooking.booking.room_name} (Lantai {successBooking.booking.floor})
+                {((successBooking.booking.room_names && successBooking.booking.room_names.length > 1) || successBooking.booking.room_name.includes('+')) && (
                   <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-orange-100 text-orange-800 border border-orange-300">
                     🔗 Partisi Dibuka
                   </span>
@@ -299,31 +329,34 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
             <div>
               <span className="text-zinc-500 block font-medium">Tanggal & Jam:</span>
               <span className="font-mono font-bold text-red-600">
-                {successBooking.booking_date} | {successBooking.start_time} - {successBooking.end_time} WIB
+                {successBooking.endDate > successBooking.booking.booking_date
+                  ? `${successBooking.booking.booking_date} s.d. ${successBooking.endDate} (${successBooking.ids.length} Hari)`
+                  : successBooking.booking.booking_date}{' '}
+                | {successBooking.booking.start_time} - {successBooking.booking.end_time} WIB
               </span>
             </div>
             <div>
               <span className="text-zinc-500 block font-medium">Jumlah Peserta:</span>
               <span className="font-bold text-zinc-950">
-                {successBooking.participant_count} Orang (Kapasitas: {combinedCapacity})
+                {successBooking.booking.participant_count} Orang (Kapasitas: {combinedCapacity})
               </span>
             </div>
             <div className="sm:col-span-2">
               <span className="text-zinc-500 block font-medium">Nama Agenda:</span>
-              <span className="font-bold text-zinc-950">{successBooking.event_name}</span>
+              <span className="font-bold text-zinc-950">{successBooking.booking.event_name}</span>
             </div>
             <div>
               <span className="text-zinc-500 block font-medium">Peminjam:</span>
-              <span className="font-bold text-zinc-950">{successBooking.booker_name}</span>
+              <span className="font-bold text-zinc-950">{successBooking.booking.booker_name}</span>
             </div>
             <div>
               <span className="text-zinc-500 block font-medium">Unit Kerja:</span>
-              <span className="font-semibold text-orange-600">{successBooking.work_unit}</span>
+              <span className="font-semibold text-orange-600">{successBooking.booking.work_unit}</span>
             </div>
             <div>
               <span className="text-zinc-500 block font-medium">Layout Ruangan:</span>
               <span className="inline-flex items-center px-2 py-0.5 mt-0.5 rounded text-[11px] font-bold bg-red-50 text-red-700 border border-red-200">
-                {successBooking.room_layout}
+                {successBooking.booking.room_layout}
               </span>
             </div>
           </div>
@@ -526,17 +559,35 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
             <span>2. Waktu Pelaksanaan Kegiatan</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
               <label className="block text-xs font-bold text-zinc-800 mb-1.5">
-                Tanggal Kegiatan:
+                Tanggal Mulai:
               </label>
               <input
                 type="date"
                 required
                 value={bookingDate}
-                onChange={(e) => setBookingDate(e.target.value)}
+                onChange={(e) => handleStartDateChange(e.target.value)}
                 className="w-full px-3 py-2 text-xs bg-zinc-50 border border-zinc-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-red-600 focus:bg-white font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-zinc-800 mb-1.5">
+                Tanggal Selesai:
+              </label>
+              <input
+                type="date"
+                required
+                min={bookingDate}
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className={`w-full px-3 py-2 text-xs bg-zinc-50 border rounded-lg focus:outline-none focus:ring-1 focus:bg-white font-mono ${
+                  endDate < bookingDate
+                    ? 'border-red-500 bg-red-50 text-red-900 focus:ring-red-500'
+                    : 'border-zinc-300 focus:ring-red-600'
+                }`}
               />
             </div>
 
@@ -566,6 +617,18 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
               />
             </div>
           </div>
+
+          {endDate < bookingDate ? (
+            <p className="text-[11px] text-red-600 font-bold">
+              ⚠️ Tanggal selesai tidak boleh lebih awal dari tanggal mulai ({bookingDate}).
+            </p>
+          ) : (
+            <p className="text-[11px] text-zinc-500 font-medium">
+              {totalDays > 1
+                ? `Durasi peminjaman: ${totalDays} hari berturut-turut (${bookingDate} s.d. ${endDate}), pukul ${startTime} - ${endTime} WIB setiap hari.`
+                : `Durasi peminjaman: 1 hari (${bookingDate}), pukul ${startTime} - ${endTime} WIB.`}
+            </p>
+          )}
         </div>
 
         {/* Section 3: Data Pemohon & Kegiatan */}
@@ -748,9 +811,22 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
                 <div className="flex justify-between py-1.5 border-b border-zinc-100">
                   <span className="text-zinc-500 flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-zinc-400" />
-                    <span>Tanggal Kegiatan:</span>
+                    <span>Tanggal Mulai:</span>
                   </span>
                   <span className="font-mono font-bold text-zinc-900">{bookingDate}</span>
+                </div>
+
+                <div className="flex justify-between py-1.5 border-b border-zinc-100">
+                  <span className="text-zinc-500 flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-zinc-400" />
+                    <span>Tanggal Selesai:</span>
+                  </span>
+                  <span className="font-mono font-bold text-zinc-900">
+                    {endDate}{' '}
+                    {totalDays > 1 && (
+                      <span className="text-orange-600 font-sans font-bold">({totalDays} Hari)</span>
+                    )}
+                  </span>
                 </div>
 
                 <div className="flex justify-between py-1.5 border-b border-zinc-100">
@@ -758,7 +834,9 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
                     <Clock className="w-3.5 h-3.5 text-zinc-400" />
                     <span>Waktu / Jam:</span>
                   </span>
-                  <span className="font-mono font-bold text-red-600">{startTime} - {endTime} WIB</span>
+                  <span className="font-mono font-bold text-red-600">
+                    {startTime} - {endTime} WIB {totalDays > 1 ? '(per hari)' : ''}
+                  </span>
                 </div>
 
                 <div className="flex justify-between py-1.5 border-b border-zinc-100">

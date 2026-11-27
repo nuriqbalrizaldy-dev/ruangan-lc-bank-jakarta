@@ -10,12 +10,14 @@ interface SidebarProps {
   currentMenu: NavigationMenu;
   onSelectMenu: (menu: NavigationMenu) => void;
   bookingCount: number;
+  onSecretLogoClick?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
   currentMenu,
   onSelectMenu,
-  bookingCount
+  bookingCount,
+  onSecretLogoClick
 }) => {
   const menuItems: { id: NavigationMenu; label: string; icon: React.ReactNode; badge?: number }[] = [
     {
@@ -39,19 +41,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <aside className="w-full md:w-64 bg-black text-white flex flex-col shrink-0 border-r border-zinc-800">
       {/* Brand Header with Bank Jakarta Logo */}
-      <div className="p-5 border-b border-zinc-800 flex items-center gap-3.5">
-        <div className="w-11 h-11 rounded-xl bg-white p-1.5 flex items-center justify-center shadow-lg shadow-black/40 shrink-0 border border-zinc-700/80">
-          <img 
-            src="/assets/aistudio/Logo_Bank_Jakarta_new_OK_Logogram_6854f423.png" 
-            alt="Bank Jakarta Logogram" 
-            className="w-full h-full object-contain"
-          />
-        </div>
-        <div className="min-w-0">
-          <span className="text-[10px] font-extrabold uppercase tracking-widest text-orange-400 block leading-tight">
-            BANK JAKARTA
-          </span>
-          <h1 className="text-sm font-bold text-white tracking-tight truncate">
+      <div className="px-4 pt-2 pb-4 border-b border-zinc-800">
+        <img 
+          src="/assets/aistudio/Logo_Bank_Jakarta_new_OK_Logo_tagline_colored_1397e060.png" 
+          alt="Bank Jakarta - Membangun Masa Depan" 
+          onClick={onSecretLogoClick}
+          draggable={false}
+          className="w-full h-auto object-contain object-left -my-2 -ml-3 select-none"
+        />
+        <div className="px-0.5 mt-1">
+          <h1 className="text-xs font-bold text-white tracking-tight truncate">
             Learning Center
           </h1>
           <p className="text-[11px] text-zinc-400 truncate">

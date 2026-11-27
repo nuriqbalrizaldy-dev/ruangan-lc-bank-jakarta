@@ -83,6 +83,85 @@ export function checkBookingCollision(
   };
 }
 
+/**
+ * Menghasilkan daftar tanggal (YYYY-MM-DD) secara inklusif dari startDate hingga endDate.
+ * Maksimal 60 hari untuk mencegah iterasi berlebih.
+ */
+export function getDateRangeList(startDate: string, endDate: string, maxDays: number = 60): string[] {
+  if (!startDate) return [];
+  const effectiveEnd = endDate || startDate;
+  if (effectiveEnd < startDate) return [];
+
+  const [sy, sm, sd] = startDate.split('-').map(Number);
+  const [ey, em, ed] = effectiveEnd.split('-').map(Number);
+  if (!sy || !sm || !sd || !ey || !em || !ed) return [];
+
+  const start = new Date(Date.UTC(sy, sm - 1, sd));
+  const end = new Date(Date.UTC(ey, em - 1, ed));
+
+  const dates: string[] = [];
+  const cursor = new Date(start);
+  while (cursor <= end && dates.length <= maxDays) {
+    const y = cursor.getUTCFullYear();
+    const m = String(cursor.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(cursor.getUTCDate()).padStart(2, '0');
+    dates.push(`${y}-${m}-${d}`);
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return dates;
+}
+
+/**
+ * Validasi bentrok untuk pemesanan multi-hari (Tanggal Mulai s.d. Tanggal Selesai).
+ */
+export function checkMultiDayBookingCollision(
+  bookings: Booking[],
+  roomNameOrNames: string | string[],
+  startDate: string,
+  endDate: string,
+  startTime: string,
+  endTime: string,
+  excludeId?: number
+): CollisionResult {
+  const dates = getDateRangeList(startDate, endDate);
+  if (dates.length === 0) {
+    return { hasCollision: false, conflictingBookings: [] };
+  }
+
+  const allConflicting: Booking[] = [];
+  const conflictLines: string[] = [];
+
+  for (const dateStr of dates) {
+    const res = checkBookingCollision(bookings, roomNameOrNames, dateStr, startTime, endTime, excludeId);
+    if (res.hasCollision) {
+      res.conflictingBookings.forEach((cb) => {
+        if (!allConflicting.some((x) => x.id === cb.id)) {
+          allConflicting.push(cb);
+        }
+        conflictLines.push(
+          `${dateStr}: "${cb.event_name}" di ${cb.room_name} oleh ${cb.booker_name} (${cb.start_time} - ${cb.end_time} WIB)`
+        );
+      });
+    }
+  }
+
+  if (allConflicting.length > 0) {
+    const roomLabel = Array.isArray(roomNameOrNames)
+      ? roomNameOrNames.join(' + ')
+      : roomNameOrNames;
+    return {
+      hasCollision: true,
+      conflictingBookings: allConflicting,
+      errorMessage: `⛔ JADWAL BENTROK: Ruangan "${roomLabel}" sudah dipesan pada jadwal: ${conflictLines.join('; ')}. Silakan pilih tanggal, jam, atau ruangan lain.`
+    };
+  }
+
+  return {
+    hasCollision: false,
+    conflictingBookings: []
+  };
+}
+
 export function validateBookingForm(
   roomNameOrNames: string | string[],
   bookingDate: string,
@@ -94,7 +173,8 @@ export function validateBookingForm(
   participantCount: number,
   roomLayout?: string,
   maxCapacity: number = 20,
-  allowedLayouts?: string[]
+  allowedLayouts?: string[],
+  endDate?: string
 ): string[] {
   const errors: string[] = [];
 
@@ -104,7 +184,17 @@ export function validateBookingForm(
   }
 
   if (!bookingDate) {
-    errors.push('Tanggal peminjaman wajib diisi.');
+    errors.push('Tanggal mulai peminjaman wajib diisi.');
+  }
+
+  if (endDate !== undefined) {
+    if (!endDate) {
+      errors.push('Tanggal selesai peminjaman wajib diisi.');
+    } else if (bookingDate && endDate < bookingDate) {
+      errors.push(`Tanggal selesai (${endDate}) tidak boleh lebih awal dari tanggal mulai (${bookingDate}).`);
+    } else if (bookingDate && getDateRangeList(bookingDate, endDate, 61).length > 60) {
+      errors.push('Rentang tanggal peminjaman maksimal 60 hari berturut-turut dalam satu kali pengajuan.');
+    }
   }
 
   if (!startTime) {

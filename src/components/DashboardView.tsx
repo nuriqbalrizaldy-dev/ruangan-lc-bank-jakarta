@@ -3,13 +3,10 @@ import {
   Search, 
   Filter, 
   Download, 
-  Trash2, 
   Calendar, 
   Clock, 
-  Building2, 
   Plus, 
   CheckCircle2, 
-  AlertTriangle,
   FileText,
   Copy,
   Check,
@@ -24,7 +21,6 @@ interface DashboardViewProps {
   bookings: Booking[];
   rooms: Room[];
   layouts: LayoutConfig[];
-  onDeleteBooking: (id: number) => void;
   onNavigate: (menu: NavigationMenu) => void;
 }
 
@@ -32,7 +28,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   bookings,
   rooms,
   layouts,
-  onDeleteBooking,
   onNavigate
 }) => {
   const [filterDateEnabled, setFilterDateEnabled] = useState(false);
@@ -44,7 +39,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   
   // Modal states
   const [selectedBookingForDetail, setSelectedBookingForDetail] = useState<Booking | null>(null);
-  const [bookingToDelete, setBookingToDelete] = useState<Booking | null>(null);
   const [copiedId, setCopiedId] = useState(false);
 
   // Filtered rooms options
@@ -457,20 +451,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       {b.participant_count} Orang
                     </td>
                     <td className="py-3 px-4 text-center whitespace-nowrap">
-                      <div className="flex items-center justify-center gap-1.5">
+                      <div className="flex items-center justify-center">
                         <button
                           onClick={() => setSelectedBookingForDetail(b)}
                           title="Lihat Bukti Booking"
-                          className="p-1.5 text-zinc-600 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors"
+                          className="p-1.5 text-zinc-600 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
                         >
                           <FileText className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => setBookingToDelete(b)}
-                          title="Batalkan / Hapus"
-                          className="p-1.5 text-zinc-600 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors"
-                        >
-                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </td>
@@ -480,47 +467,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </table>
           </div>
         )}
-      </div>
-
-      {/* Cancellation Section via Dropdown Selector */}
-      <div className="p-5 bg-white rounded-xl border border-zinc-200 shadow-xs">
-        <div className="flex items-center gap-2 mb-2">
-          <Trash2 className="w-4 h-4 text-red-600" />
-          <h3 className="text-sm font-bold text-zinc-950">
-            Fitur Batal / Hapus Jadwal Kegiatan
-          </h3>
-        </div>
-        <p className="text-xs text-zinc-600 mb-3">
-          Jika suatu kegiatan pelatihan dibatalkan, silakan pilih nomor ID booking di bawah ini untuk melihat konfirmasi ulang sebelum dihapus dari sistem.
-        </p>
-
-        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
-          <select
-            id="quick-delete-select"
-            className="flex-1 px-3 py-2 text-xs bg-zinc-50 border border-zinc-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-red-600 max-w-xl font-medium"
-            defaultValue=""
-            onChange={(e) => {
-              const val = e.target.value;
-              if (val) {
-                const found = bookings.find((b) => b.id === Number(val));
-                if (found) {
-                  setBookingToDelete(found);
-                  e.target.value = '';
-                }
-              }
-            }}
-          >
-            <option value="" disabled>-- Pilih Jadwal yang Ingin Dibatalkan --</option>
-            {bookings.map((b) => (
-              <option key={b.id} value={b.id}>
-                ID #{b.id} - {b.room_name} ({b.booking_date} {b.start_time}-{b.end_time}) | {b.event_name} oleh {b.booker_name} [{b.work_unit}] - Layout: {b.room_layout || 'Classroom'}
-              </option>
-            ))}
-          </select>
-          <span className="text-[11px] text-zinc-400 italic">
-            *Pop-up konfirmasi detail akan muncul otomatis untuk pengecekan ulang.
-          </span>
-        </div>
       </div>
 
       {/* Detail Modal / Digital Booking Pass */}
@@ -608,111 +554,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   className="py-2 px-4 text-xs font-bold text-white bg-black hover:bg-zinc-800 rounded-lg transition-colors"
                 >
                   Tutup
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Delete Confirmation Modal */}
-      {bookingToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl border border-zinc-200 max-w-lg w-full shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            {/* Modal Header */}
-            <div className="bg-gradient-to-r from-red-600 to-rose-700 px-6 py-4 text-white flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center shrink-0 border border-white/20">
-                  <AlertTriangle className="w-5 h-5 text-white" />
-                </div>
-                <div>
-                  <h4 className="text-base font-bold leading-tight">
-                    Konfirmasi Pembatalan Jadwal
-                  </h4>
-                  <p className="text-xs text-red-100">
-                    Periksa kembali detail kegiatan sebelum menghapus
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setBookingToDelete(null)}
-                className="text-white/80 hover:text-white p-1 rounded-md transition-colors cursor-pointer"
-                aria-label="Tutup"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-6 space-y-4">
-              <div className="p-3 bg-red-50/80 border border-red-200 rounded-xl text-xs text-red-900 leading-relaxed">
-                <span className="font-bold">⚠️ Perhatian:</span> Anda akan membatalkan dan menghapus reservasi ruangan ini dari jadwal gedung. Ruangan akan langsung terbuka kembali bagi pengguna lain.
-              </div>
-
-              {/* Rincian Kegiatan yang akan dihapus */}
-              <div className="border border-zinc-200 rounded-xl overflow-hidden text-xs">
-                <div className="bg-zinc-50 px-4 py-2.5 border-b border-zinc-200 flex justify-between items-center">
-                  <span className="text-zinc-500 font-semibold font-mono">NOMOR RESERVASI</span>
-                  <span className="font-bold text-red-600 font-mono text-sm">#{bookingToDelete.id}</span>
-                </div>
-                <div className="divide-y divide-zinc-100 p-4 space-y-2">
-                  <div className="flex justify-between py-1">
-                    <span className="text-zinc-500">Ruangan:</span>
-                    <span className="font-bold text-zinc-950 text-right">
-                      {bookingToDelete.room_name} <span className="text-zinc-500 font-normal">(Lantai {bookingToDelete.floor})</span>
-                    </span>
-                  </div>
-                  <div className="flex justify-between py-1">
-                    <span className="text-zinc-500">Tanggal:</span>
-                    <span className="font-mono font-bold text-zinc-900">{bookingToDelete.booking_date}</span>
-                  </div>
-                  <div className="flex justify-between py-1">
-                    <span className="text-zinc-500">Waktu / Jam:</span>
-                    <span className="font-mono font-bold text-red-600">{bookingToDelete.start_time} - {bookingToDelete.end_time} WIB</span>
-                  </div>
-                  <div className="flex justify-between py-1">
-                    <span className="text-zinc-500">Nama Agenda:</span>
-                    <span className="font-bold text-zinc-950 text-right max-w-[260px] truncate" title={bookingToDelete.event_name}>
-                      {bookingToDelete.event_name}
-                    </span>
-                  </div>
-                  <div className="flex justify-between py-1">
-                    <span className="text-zinc-500">Peminjam:</span>
-                    <span className="font-semibold text-zinc-900">{bookingToDelete.booker_name}</span>
-                  </div>
-                  <div className="flex justify-between py-1">
-                    <span className="text-zinc-500">Unit Kerja:</span>
-                    <span className="font-bold text-orange-600">{bookingToDelete.work_unit || '-'}</span>
-                  </div>
-                  <div className="flex justify-between py-1">
-                    <span className="text-zinc-500">Layout & Peserta:</span>
-                    <span className="text-zinc-900 font-medium">
-                      {bookingToDelete.room_layout || 'Classroom'} · {bookingToDelete.participant_count} Orang
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setBookingToDelete(null)}
-                  className="flex-1 py-2.5 px-4 text-xs font-bold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-lg transition-colors cursor-pointer"
-                >
-                  Batal / Kembali
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onDeleteBooking(bookingToDelete.id);
-                    setBookingToDelete(null);
-                  }}
-                  className="flex-1 py-2.5 px-4 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors shadow-sm shadow-red-600/30 cursor-pointer flex items-center justify-center gap-1.5"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Ya, Hapus Jadwal</span>
                 </button>
               </div>
             </div>
