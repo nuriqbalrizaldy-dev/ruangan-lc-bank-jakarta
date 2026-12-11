@@ -1,55 +1,36 @@
-# Learning Center Bank Jakarta — Sistem Peminjaman Ruangan
+# Pengelolaan Ruangan Learning Center
 
-Aplikasi web modern untuk manajemen reservasi dan peminjaman ruangan pelatihan di Gedung Learning Center Bank Jakarta (Lantai 2 & Lantai 3). 
-
----
-
-## 🌟 Fitur Utama
-1. **Jadwal & Dashboard Real-Time**:
-   - Ringkasan KPI: **Agenda Hari Ini**, **Agenda Besok**, dan **Ruangan Kosong/Available**.
-   - Pemisahan nama peminjam dan unit kerja/divisi secara rapi.
-   - Filter pencarian multifaset (berdasarkan tanggal, lantai, ruangan, dan layout).
-   - Ekspor data jadwal ke format CSV.
-   - Fitur pembatalan/penghapusan jadwal jika kegiatan batal.
-
-2. **Booking Ruangan Fleksibel & Multi-Ruangan (Partisi Dibuka)**:
-   - Mendukung pemilihan 1 atau beberapa ruangan sekaligus di lantai yang sama.
-   - Kalkulasi otomatis total kapasitas kumulatif (contoh: *Think Room 20 + Big Room 20 = 40 orang*).
-   - Pilihan layout ruangan: *Classroom*, *U-Shape*, *Theater*, dll.
-   - Penerbitan Bukti Reservasi Digital (*Digital Booking Pass*) berlogo resmi Bank Jakarta lengkap dengan tombol salin.
-
-3. **Proteksi Bentrok Jadwal (Collision Prevention)**:
-   - Validasi bentrok otomatis: mencegah ruangan atau bagian dari ruangan gabungan dipesan pada jam yang bertubrukan.
-
-4. **Timeline Ketersediaan Mingguan**:
-   - Tampilan matriks mingguan (Senin s.d. Minggu).
-   - Tombol navigasi (*Minggu Selanjutnya*, *Minggu Sebelumnya*, dan *Lompat Tanggal*).
-   - Indikator ketersediaan ruangan per jam.
-
-5. **Kelola Ruangan & Layout**:
-   - Penyesuaian nama dan kapasitas maksimal ruangan.
-   - Pendaftaran ruangan baru hasil renovasi/ekspansi gedung.
-   - Pendaftaran tipe layout baru (*Boardroom, Round Table, Banquet, dll.*).
+Aplikasi web untuk manajemen reservasi dan peminjaman ruangan pelatihan di Gedung Learning Center (Lantai 1, Lantai 2, dan Lantai 3).
 
 ---
 
-## 🚀 Panduan Publish ke GitHub & Vercel (Tampilan Persis Preview)
+## Fitur Utama
+1. **Jadwal & Dashboard**:
+   - Ringkasan KPI: **Agenda Hari Ini**, **Agenda Besok**, dan **Ruangan Kosong / Available**.
+   - Daftar jadwal kegiatan berurutan dari tanggal terbaru dengan sorotan warna khusus untuk agenda hari ini.
+   - Pilihan tampilan jumlah baris (`5`, `10`, `15`, `20`) dan paginasi, serta ekspor data ke format CSV.
+   - Bukti Reservasi Digital (*Digital Booking Pass*) lengkap dengan tombol salin.
 
-### Struktur File Penting:
-- `src/` : Seluruh source code tampilan React, komponen, dan data.
-- `public/assets/aistudio/` : Logo resmi Bank Jakarta.
-- `index.html` : Entry point HTML dengan favicon Bank Jakarta.
-- `package.json` : Daftar library (React 19, Tailwind CSS, Lucide Icons, Vite).
-- `vercel.json` : Konfigurasi Vercel agar otomatis mendeteksi Vite & React.
-- `.vercelignore` : Mencegah Vercel salah mendeteksi Python/Streamlit.
-- `.npmrc` : Memastikan instalasi dependency di Vercel lancar tanpa konflik.
+2. **Formulir Peminjaman Ruangan**:
+   - **Lantai 1**: *Ruang Meeting Kecil* (maks 4 orang) & *Ruang Meeting Besar* (maks 8 orang) — terpisah (tidak dapat digabungkan).
+   - **Lantai 2**: *Hall 1* & *Hall 2* (dapat digabungkan), serta *Dining Room* (khusus terpisah, maks 15 orang).
+   - **Lantai 3**: *Hall 1*, *Hall 2*, *Hall 3*, dan *Hall 4* (dapat digabungkan hanya untuk ruangan yang bersebelahan).
+   - Pilihan layout ruangan dengan kapasitas otomatis per ruangan Hall: *Round Table* (maks 10 orang), *U-Shape* (maks 14 orang), *Classroom* (maks 20 orang), dan *Theater* (maks 25 orang).
+   - Mendukung peminjaman multi-hari dan proteksi bentrok jadwal otomatis.
 
-### Langkah Deploy di Vercel:
-1. Push file proyek ini ke repositori GitHub Anda (`ruangan-lc-bank-jakarta`).
-2. Buka dashboard [Vercel](https://vercel.com) dan pilih project Anda.
-3. Vercel akan otomatis membaca file `vercel.json`:
-   - **Framework Preset**: Vite
-   - **Build Command**: `vite build`
-   - **Output Directory**: `dist`
-4. Klik **Deploy** (atau Vercel akan otomatis melakukan redeploy jika terhubung ke branch `main`).
-5. Web Anda akan online dengan tampilan yang **100% persis seperti di preview**!
+3. **Timeline Ketersediaan Mingguan**:
+   - Matriks jadwal mingguan (Senin s.d. Minggu) dengan filter lantai dan reservasi cepat dari slot kosong.
+
+---
+
+## Panduan Upload ke GitHub & Deploy ke Vercel
+
+### Environment Variables
+Salin `.env.example` menjadi `.env` (untuk lokal) atau isi di pengaturan Environment Variables Vercel:
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_PUBLISHABLE_KEY`
+
+### Langkah Deploy:
+1. Upload seluruh isi folder proyek ini ke repositori GitHub Anda.
+2. Hubungkan repositori ke [Vercel](https://vercel.com) (konfigurasi di `vercel.json` menggunakan Vite dan output `dist`).
+3. Tambahkan environment variables Supabase di atas, lalu klik **Deploy**.

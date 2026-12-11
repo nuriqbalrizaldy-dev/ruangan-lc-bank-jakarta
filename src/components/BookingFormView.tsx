@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { 
   Building2, 
   Clock, 
@@ -14,7 +14,7 @@ import {
   Calendar,
   Layers
 } from 'lucide-react';
-import { Booking, NavigationMenu, RoomLayout, Room, LayoutConfig } from '../types';
+import { Booking, NavigationMenu, RoomLayout, Room, LayoutConfig, getEffectiveRoomCapacity, isFixedCapacityRoom } from '../types';
 import { checkMultiDayBookingCollision, getDateRangeList, validateBookingForm } from '../utils/validation';
 import { getTodayDateString } from '../data/initialBookings';
 
@@ -25,6 +25,7 @@ interface BookingFormViewProps {
   onAddBooking: (booking: Omit<Booking, 'id'>, endDate?: string) => Promise<number[] | null>;
   onNavigate: (menu: NavigationMenu) => void;
   prefilledRoom?: string;
+  prefilledFloor?: 1 | 2 | 3;
   prefilledTime?: string;
   prefilledDate?: string;
 }
@@ -36,20 +37,25 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
   onAddBooking,
   onNavigate,
   prefilledRoom,
+  prefilledFloor,
   prefilledTime,
   prefilledDate
 }) => {
   const initialRoom = prefilledRoom 
-    ? rooms.find((r) => r.name === prefilledRoom) || rooms[0]
+    ? rooms.find((r) =>
+        prefilledFloor !== undefined
+          ? r.floor === prefilledFloor && r.name === prefilledRoom
+          : r.name === prefilledRoom
+      ) || rooms[0]
     : rooms[0];
 
-  const [selectedFloor, setSelectedFloor] = useState<1 | 2 | 3>(initialRoom?.floor || 1);
+  const [selectedFloor, setSelectedFloor] = useState<1 | 2 | 3>(prefilledFloor || initialRoom?.floor || 1);
   const [selectedRoomNames, setSelectedRoomNames] = useState<string[]>(() => {
     if (prefilledRoom) {
       return [prefilledRoom];
     }
-    const defaultRoom = rooms.find((r) => r.floor === (initialRoom?.floor || 1));
-    return defaultRoom ? [defaultRoom.name] : ['Ruang Meeting 1'];
+    const defaultRoom = rooms.find((r) => r.floor === (prefilledFloor || initialRoom?.floor || 1));
+    return defaultRoom ? [defaultRoom.name] : ['Ruang Meeting Kecil'];
   });
   const [bookingDate, setBookingDate] = useState<string>(prefilledDate || getTodayDateString(0));
   const [endDate, setEndDate] = useState<string>(prefilledDate || getTodayDateString(0));
@@ -71,8 +77,15 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
   const floorRooms = rooms.filter((r) => r.floor === selectedFloor);
   const selectedRoomsList = floorRooms.filter((r) => selectedRoomNames.includes(r.name));
   
-  // Total Kapasitas Gabungan dari semua ruangan terpilih di lantai yang sama
-  const combinedCapacity = selectedRoomsList.reduce((acc, curr) => acc + curr.capacity, 0) || 8;
+  // Total Kapasitas Gabungan dari semua ruangan terpilih di lantai yang sama sesuai layout aktif
+  const combinedCapacity =
+    selectedRoomsList.reduce(
+      (acc, curr) => acc + getEffectiveRoomCapacity(curr.capacity, roomLayout, curr),
+      0
+    ) || 4;
+  const isSingleFixedRoom =
+    selectedRoomsList.length === 1 &&
+    isFixedCapacityRoom(selectedRoomsList[0].floor, selectedRoomsList[0].name);
   const combinedRoomName = selectedRoomNames.join(' + ');
   const dateRangeList = getDateRangeList(bookingDate, endDate);
   const totalDays = dateRangeList.length;
@@ -99,26 +112,113 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
     }
   };
 
+  const canCombineRooms = selectedFloor !== 1;
+  const isRoomCombinable = (floor: 1 | 2 | 3, roomName: string) => {
+    if (floor === 1) return false;
+    if (floor === 2) return roomName.trim().toLowerCase() !== 'dining room';
+    return true;
+  };
+  const combinableFloorRooms = floorRooms.filter((r) => isRoomCombinable(selectedFloor, r.name));
+
+  const isContiguousFloorSelection = (roomNames: string[], orderedRooms: Room[]) => {
+    if (roomNames.length <= 1) return true;
+    const indices = roomNames
+      .map((name) => orderedRooms.findIndex((r) => r.name === name))
+      .filter((idx) => idx !== -1)
+      .sort((a, b) => a - b);
+    if (indices.length !== roomNames.length) return false;
+    for (let i = 1; i < indices.length; i++) {
+      if (indices[i] !== indices[i - 1] + 1) return false;
+    }
+    return true;
+  };
+
+  const sortRoomNamesByFloorOrder = (roomNames: string[], orderedRooms: Room[]) => {
+    const orderMap = new Map(orderedRooms.map((r, idx) => [r.name, idx]));
+    return [...roomNames].sort((a, b) => (orderMap.get(a) ?? 999) - (orderMap.get(b) ?? 999));
+  };
+
+  const selectedFloorIndices = useMemo(
+    () =>
+      selectedRoomNames
+        .map((name) => floorRooms.findIndex((r) => r.name === name))
+        .filter((idx) => idx !== -1)
+        .sort((a, b) => a - b),
+    [selectedRoomNames, floorRooms]
+  );
+
   const handleToggleRoom = (roomName: string) => {
-    setSelectedRoomNames((prev) => {
-      if (prev.includes(roomName)) {
-        if (prev.length <= 1) {
-          // Jangan biarkan kosong sama sekali
-          return prev;
+    if (!canCombineRooms || !isRoomCombinable(selectedFloor, roomName)) {
+      setSelectedRoomNames([roomName]);
+      return;
+    }
+
+    if (selectedFloor === 3) {
+      setSelectedRoomNames((prev) => {
+        const clickedIdx = floorRooms.findIndex((r) => r.name === roomName);
+        if (clickedIdx === -1) return prev;
+
+        const currentIndices = prev
+          .map((name) => floorRooms.findIndex((r) => r.name === name))
+          .filter((idx) => idx !== -1)
+          .sort((a, b) => a - b);
+
+        if (currentIndices.length === 0) {
+          return [roomName];
         }
-        return prev.filter((name) => name !== roomName);
+
+        const minIdx = currentIndices[0];
+        const maxIdx = currentIndices[currentIndices.length - 1];
+
+        if (prev.includes(roomName)) {
+          if (currentIndices.length <= 1) {
+            return prev;
+          }
+          // Hanya boleh lepas ujung kiri/kanan agar tetap bersebelahan; klik bagian tengah memulai ulang dari ruangan tsb
+          if (clickedIdx === minIdx || clickedIdx === maxIdx) {
+            return sortRoomNamesByFloorOrder(
+              prev.filter((name) => name !== roomName),
+              floorRooms
+            );
+          }
+          return [roomName];
+        }
+
+        // Hanya boleh menggabungkan ruangan yang tepat bersebelahan dengan pilihan saat ini
+        if (clickedIdx === minIdx - 1 || clickedIdx === maxIdx + 1) {
+          return sortRoomNamesByFloorOrder([...prev, roomName], floorRooms);
+        }
+
+        // Jika memilih ruangan yang tidak bersebelahan, pindah pilihan ke ruangan tersebut
+        return [roomName];
+      });
+      return;
+    }
+
+    setSelectedRoomNames((prev) => {
+      const combinablePrev = prev.filter((name) => isRoomCombinable(selectedFloor, name));
+      if (combinablePrev.includes(roomName)) {
+        if (combinablePrev.length <= 1) {
+          // Jangan biarkan kosong sama sekali
+          return combinablePrev;
+        }
+        return sortRoomNamesByFloorOrder(
+          combinablePrev.filter((name) => name !== roomName),
+          floorRooms
+        );
       } else {
-        return [...prev, roomName];
+        return sortRoomNamesByFloorOrder([...combinablePrev, roomName], floorRooms);
       }
     });
   };
 
   const handleSelectAllFloorRooms = () => {
-    setSelectedRoomNames(floorRooms.map((r) => r.name));
+    if (!canCombineRooms || combinableFloorRooms.length === 0) return;
+    setSelectedRoomNames(combinableFloorRooms.map((r) => r.name));
   };
 
   const handleResetToSingleRoom = (roomName?: string) => {
-    setSelectedRoomNames([roomName || floorRooms[0]?.name || 'Think Room']);
+    setSelectedRoomNames([roomName || floorRooms[0]?.name || 'Ruang Meeting Kecil']);
   };
 
   const handleInitialSubmit = (e: React.FormEvent) => {
@@ -129,6 +229,27 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
 
     if (selectedRoomNames.length === 0) {
       setErrors(['Silakan pilih minimal 1 ruangan di lantai yang ditentukan.']);
+      return;
+    }
+
+    if (selectedFloor === 1 && selectedRoomNames.length > 1) {
+      setErrors(['Ruangan di Lantai 1 tidak dapat digabungkan. Silakan pilih 1 ruangan saja.']);
+      return;
+    }
+
+    if (
+      selectedFloor === 2 &&
+      selectedRoomNames.length > 1 &&
+      selectedRoomNames.some((n) => !isRoomCombinable(2, n))
+    ) {
+      setErrors(['Dining Room di Lantai 2 digunakan khusus sendiri dan tidak dapat digabungkan dengan Hall 1 atau Hall 2.']);
+      return;
+    }
+
+    if (selectedFloor === 3 && !isContiguousFloorSelection(selectedRoomNames, floorRooms)) {
+      setErrors([
+        'Di Lantai 3, hanya ruangan yang bersebelahan yang dapat digabungkan (contoh: Hall 1 & 2, Hall 1–3, Hall 2 & 3, atau Hall 3 & 4).'
+      ]);
       return;
     }
 
@@ -163,7 +284,9 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
       bookingDate,
       endDate,
       startTime,
-      endTime
+      endTime,
+      undefined,
+      selectedFloor
     );
 
     if (collisionCheck.hasCollision) {
@@ -262,15 +385,11 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
       {/* Header */}
       <div className="pb-4 border-b border-zinc-200">
         <div className="flex items-center gap-2 mb-1.5">
-          <div className="w-5 h-5 rounded-md bg-white border border-zinc-200 p-0.5 flex items-center justify-center shadow-2xs shrink-0">
-            <img 
-              src="/assets/aistudio/Logo_Bank_Jakarta_new_OK_Logogram_6854f423.png" 
-              alt="Bank Jakarta" 
-              className="w-full h-full object-contain"
-            />
+          <div className="w-6 h-6 rounded-md bg-white border border-zinc-200 p-0.5 flex items-center justify-center shadow-2xs shrink-0">
+            <img src="/assets/icons/checklist.png" alt="Formulir" className="w-full h-full object-contain" />
           </div>
           <span className="text-xs font-bold text-red-600 uppercase tracking-wider font-mono">
-            BANK JAKARTA · FORMULIR RESERVASI RUANGAN
+            LEARNING CENTER · FORMULIR PEMINJAMAN RUANGAN
           </span>
         </div>
         <h2 className="text-2xl font-bold text-zinc-950 tracking-tight">
@@ -286,16 +405,12 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
         <div className="bg-orange-50/70 border border-orange-300 rounded-2xl p-6 shadow-xs animate-in fade-in slide-in-from-top-4 duration-200 space-y-4">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-white border border-orange-300 p-1 flex items-center justify-center shrink-0 shadow-xs">
-                <img 
-                  src="/assets/aistudio/Logo_Bank_Jakarta_new_OK_Logogram_6854f423.png" 
-                  alt="Bank Jakarta" 
-                  className="w-full h-full object-contain"
-                />
+              <div className="w-10 h-10 rounded-xl bg-white border border-orange-300 p-1.5 flex items-center justify-center shrink-0 shadow-xs">
+                <img src="/assets/icons/certificate.png" alt="Booking Pass" className="w-full h-full object-contain" />
               </div>
               <div>
                 <span className="text-[10px] font-extrabold uppercase tracking-widest text-orange-700 block leading-tight">
-                  BANK JAKARTA LEARNING CENTER
+                  LEARNING CENTER
                 </span>
                 <h3 className="text-base font-bold text-zinc-950">
                   Peminjaman Berhasil Dikonfirmasi! ({successBooking.ids.length > 1 ? `${successBooking.ids.length} Hari · ID #${successBooking.ids[0]} s.d. #${successBooking.ids[successBooking.ids.length - 1]}` : `ID #${successBooking.booking.id}`})
@@ -389,12 +504,12 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
       )}
 
       {/* Booking Form Card */}
-      <form onSubmit={handleInitialSubmit} className="bg-white rounded-2xl border border-zinc-200 shadow-xs p-6 space-y-6">
+      <form onSubmit={handleInitialSubmit} className="bg-white rounded-2xl border border-zinc-200 shadow-xs p-6 space-y-6 lc-card">
         {/* Section 1: Lokasi & Ruangan */}
         <div className="space-y-4">
           <div className="flex items-center gap-2 text-xs font-bold text-zinc-950 uppercase tracking-wider pb-2 border-b border-zinc-100">
-            <Building2 className="w-4 h-4 text-red-600" />
-            <span>1. Pemilihan Lokasi & Ruangan (Bisa Pilih 2+ Ruangan Sekaligus)</span>
+            <img src="/assets/icons/location-pin.png" alt="" className="w-5 h-5 object-contain" />
+            <span>1. Pemilihan Lantai & Ruangan</span>
           </div>
 
           {/* Lantai Selection */}
@@ -402,7 +517,7 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
             <label className="block text-xs font-bold text-zinc-800 mb-1.5">
               Langkah 1: Pilih Lantai Gedung
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 max-w-xl">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 max-w-md">
               <button
                 type="button"
                 onClick={() => handleFloorChange(1)}
@@ -412,7 +527,7 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
                     : 'bg-zinc-50 text-zinc-800 border-zinc-300 hover:bg-zinc-100'
                 }`}
               >
-                🏢 Lantai 1 (Meeting 1 & 2)
+                Lantai 1
               </button>
               <button
                 type="button"
@@ -423,7 +538,7 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
                     : 'bg-zinc-50 text-zinc-800 border-zinc-300 hover:bg-zinc-100'
                 }`}
               >
-                🏢 Lantai 2 (Think & Big)
+                Lantai 2
               </button>
               <button
                 type="button"
@@ -434,42 +549,69 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
                     : 'bg-zinc-50 text-zinc-800 border-zinc-300 hover:bg-zinc-100'
                 }`}
               >
-                🏢 Lantai 3 (Competent, People, etc)
+                Lantai 3
               </button>
             </div>
             <p className="text-[11px] text-zinc-500 mt-1">
-              *Karena kondisi gedung kami, partisi dapat dibuka sehingga Anda bisa memilih 2 atau lebih ruangan di lantai yang sama untuk digabungkan.
+              {selectedFloor === 1
+                ? '*Ruangan di Lantai 1 tidak dapat digabungkan (hanya dapat memilih 1 ruangan per jadwal).'
+                : selectedFloor === 2
+                ? '*Di Lantai 2, hanya Hall 1 dan Hall 2 yang dapat digabungkan. Dining Room digunakan khusus sendiri (tidak dapat digabung).'
+                : '*Di Lantai 3, hanya ruangan yang bersebelahan yang dapat digabungkan (contoh: Hall 1 & 2, Hall 1–3, Hall 2 & 3, atau Hall 3 & 4).'}
             </p>
           </div>
 
-          {/* Interactive Multi-Room Selection Cards on Chosen Floor */}
+          {/* Interactive Room Selection Cards on Chosen Floor */}
           <div>
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
               <label className="text-xs font-bold text-zinc-900">
-                Langkah 2: Pilih Ruangan di Lantai {selectedFloor} (Klik untuk memilih/menggabungkan):
+                {selectedFloor === 1
+                  ? 'Langkah 2: Pilih Ruangan di Lantai 1 (Pilih 1 ruangan):'
+                  : selectedFloor === 2
+                  ? 'Langkah 2: Pilih Ruangan di Lantai 2 (Hall 1 & Hall 2 dapat digabungkan, Dining Room terpisah):'
+                  : 'Langkah 2: Pilih Ruangan di Lantai 3 (Hanya ruangan bersebelahan yang dapat digabung):'}
               </label>
-              <div className="flex items-center gap-2 text-[11px]">
-                <button
-                  type="button"
-                  onClick={handleSelectAllFloorRooms}
-                  className="font-bold text-red-600 hover:text-red-700 hover:underline cursor-pointer"
-                >
-                  Pilih Semua ({floorRooms.length} Ruang)
-                </button>
-                <span className="text-zinc-300">|</span>
-                <button
-                  type="button"
-                  onClick={() => handleResetToSingleRoom()}
-                  className="font-semibold text-zinc-600 hover:text-zinc-900 hover:underline cursor-pointer"
-                >
-                  Pilih 1 Saja
-                </button>
-              </div>
+              {canCombineRooms && (
+                <div className="flex items-center gap-2 text-[11px] shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleSelectAllFloorRooms}
+                    className="font-bold text-red-600 hover:text-red-700 hover:underline cursor-pointer"
+                  >
+                    {selectedFloor === 2
+                      ? 'Gabungkan Hall 1 & 2'
+                      : `Pilih Semua (${combinableFloorRooms.length} Ruang)`}
+                  </button>
+                  <span className="text-zinc-300">|</span>
+                  <button
+                    type="button"
+                    onClick={() => handleResetToSingleRoom()}
+                    className="font-semibold text-zinc-600 hover:text-zinc-900 hover:underline cursor-pointer"
+                  >
+                    Pilih 1 Saja
+                  </button>
+                </div>
+              )}
             </div>
 
-            <div className={`grid grid-cols-1 sm:grid-cols-2 ${floorRooms.length > 2 ? 'lg:grid-cols-4' : 'lg:grid-cols-2'} gap-3`}>
-              {floorRooms.map((r) => {
+            <div className={`grid grid-cols-1 sm:grid-cols-2 ${
+              floorRooms.length === 3
+                ? 'lg:grid-cols-3'
+                : floorRooms.length > 3
+                ? 'lg:grid-cols-4'
+                : 'lg:grid-cols-2'
+            } gap-3`}>
+              {floorRooms.map((r, idx) => {
                 const isSelected = selectedRoomNames.includes(r.name);
+                const combinable = isRoomCombinable(selectedFloor, r.name);
+                const minIdx = selectedFloorIndices[0];
+                const maxIdx = selectedFloorIndices[selectedFloorIndices.length - 1];
+                const isAdjacentToSelected =
+                  selectedFloor === 3 &&
+                  !isSelected &&
+                  selectedFloorIndices.length > 0 &&
+                  (idx === minIdx - 1 || idx === maxIdx + 1);
+
                 return (
                   <div
                     key={r.id}
@@ -477,19 +619,35 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
                     className={`p-3.5 rounded-xl border transition-all cursor-pointer select-none flex flex-col justify-between ${
                       isSelected
                         ? 'border-red-600 bg-red-50/70 shadow-sm ring-1 ring-red-600'
+                        : isAdjacentToSelected
+                        ? 'border-orange-200 bg-white hover:bg-orange-50/40 hover:border-orange-300'
                         : 'border-zinc-200 bg-white hover:bg-zinc-50 hover:border-zinc-300'
                     }`}
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <span className={`text-xs font-bold ${isSelected ? 'text-red-950 font-bold' : 'text-zinc-900'}`}>
-                          {r.name}
-                        </span>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className={`text-xs font-bold ${isSelected ? 'text-red-950 font-bold' : 'text-zinc-900'}`}>
+                            {r.name}
+                          </span>
+                          {selectedFloor === 2 && !combinable && (
+                            <span className="text-[10px] font-semibold text-zinc-500">
+                              (Terpisah)
+                            </span>
+                          )}
+                          {isAdjacentToSelected && (
+                            <span className="text-[10px] font-semibold text-orange-600">
+                              (+ Gabung)
+                            </span>
+                          )}
+                        </div>
                         <input
-                          type="checkbox"
+                          type={combinable ? 'checkbox' : 'radio'}
+                          name={combinable ? undefined : `standalone-room-floor-${selectedFloor}`}
                           checked={isSelected}
+                          onClick={(e) => e.stopPropagation()}
                           onChange={() => handleToggleRoom(r.name)}
-                          className="w-4 h-4 rounded text-red-600 border-zinc-300 focus:ring-red-500 cursor-pointer"
+                          className="w-4 h-4 text-red-600 border-zinc-300 focus:ring-red-500 cursor-pointer shrink-0"
                         />
                       </div>
                       <p className="text-[11px] text-zinc-600 leading-snug line-clamp-2">
@@ -498,9 +656,11 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
                     </div>
 
                     <div className="mt-3 pt-2 border-t border-zinc-100 flex items-center justify-between text-[11px]">
-                      <span className="font-semibold text-zinc-500">Kapasitas:</span>
+                      <span className="font-semibold text-zinc-500">
+                        {isFixedCapacityRoom(r.floor, r.name) ? 'Kapasitas:' : `Kapasitas (${roomLayout}):`}
+                      </span>
                       <span className={`font-mono font-bold ${isSelected ? 'text-red-600' : 'text-zinc-800'}`}>
-                        {r.capacity} Orang
+                        {getEffectiveRoomCapacity(r.capacity, roomLayout, r)} Orang
                       </span>
                     </div>
                   </div>
@@ -542,9 +702,15 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
               </div>
 
               <div className="bg-white border border-zinc-200 font-bold px-3 py-2 rounded-lg text-xs whitespace-nowrap shrink-0 flex flex-col items-end shadow-2xs">
-                <span className="text-[10px] text-zinc-500 font-normal">Total Kapasitas Terbuka:</span>
-                <span className="text-sm font-mono font-bold text-red-600 flex items-center gap-1">
-                  <Users className="w-4 h-4 text-orange-500" />
+                <span className="text-[10px] text-zinc-500 font-normal">
+                  {isSingleFixedRoom
+                    ? 'Kapasitas Ruangan:'
+                    : canCombineRooms && selectedRoomNames.length > 1
+                    ? `Total Kapasitas (${roomLayout}):`
+                    : `Kapasitas (${roomLayout}):`}
+                </span>
+                <span className="text-sm font-mono font-bold text-red-600 flex items-center gap-1.5">
+                  <img src="/assets/icons/users-group.png" alt="" className="w-4 h-4 object-contain" />
                   Maks {combinedCapacity} Orang
                 </span>
               </div>
@@ -555,7 +721,7 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
         {/* Section 2: Waktu Pelaksanaan */}
         <div className="space-y-4 pt-2">
           <div className="flex items-center gap-2 text-xs font-bold text-zinc-950 uppercase tracking-wider pb-2 border-b border-zinc-100">
-            <Clock className="w-4 h-4 text-orange-500" />
+            <img src="/assets/icons/clock.png" alt="" className="w-5 h-5 object-contain" />
             <span>2. Waktu Pelaksanaan Kegiatan</span>
           </div>
 
@@ -634,7 +800,7 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
         {/* Section 3: Data Pemohon & Kegiatan */}
         <div className="space-y-4 pt-2">
           <div className="flex items-center gap-2 text-xs font-bold text-zinc-950 uppercase tracking-wider pb-2 border-b border-zinc-100">
-            <User className="w-4 h-4 text-black" />
+            <img src="/assets/icons/person-focus.png" alt="" className="w-5 h-5 object-contain" />
             <span>3. Data Peminjam & Agenda Acara</span>
           </div>
 
@@ -686,10 +852,12 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-zinc-800 mb-1.5 flex items-center justify-between">
+              <label className="block text-xs font-bold text-zinc-800 mb-1.5 flex items-center justify-between gap-2">
                 <span>Jumlah Peserta:</span>
                 <span className="text-[10px] font-mono text-zinc-500 font-bold">
-                  Maks {combinedCapacity} Orang {selectedRoomNames.length > 1 ? '(Gabungan)' : ''}
+                  {isSingleFixedRoom
+                    ? `Maks ${combinedCapacity} Orang`
+                    : `Maks ${combinedCapacity} Orang (${roomLayout}${selectedRoomNames.length > 1 ? ', Gabungan' : ''})`}
                 </span>
               </label>
               <div className="relative">
@@ -709,7 +877,7 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
               </div>
               {participantCount > combinedCapacity && (
                 <p className="text-[11px] text-red-600 mt-1 font-bold">
-                  ⚠️ Peringatan: Kapasitas maksimal {selectedRoomNames.length > 1 ? 'gabungan ruangan ini' : combinedRoomName} adalah {combinedCapacity} orang!
+                  ⚠️ Peringatan: Kapasitas maksimal {selectedRoomNames.length > 1 ? 'gabungan ruangan ini' : combinedRoomName} {isSingleFixedRoom ? '' : `untuk layout ${roomLayout} `}adalah {combinedCapacity} orang!
                 </p>
               )}
             </div>
@@ -750,19 +918,15 @@ export const BookingFormView: React.FC<BookingFormViewProps> = ({
       {showConfirmModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
           <div className="bg-white rounded-2xl border border-zinc-200 max-w-lg w-full shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150 flex flex-col max-h-[92vh]">
-            {/* Modal Header with Bank Jakarta Logo & Red-Orange Gradient */}
+            {/* Modal Header with Learning Center Icon & Red-Orange Gradient */}
             <div className="bg-gradient-to-r from-red-600 via-red-600 to-orange-500 p-5 text-white flex items-center justify-between shrink-0">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-white p-1.5 flex items-center justify-center shadow-md shrink-0">
-                  <img 
-                    src="/assets/aistudio/Logo_Bank_Jakarta_new_OK_Logogram_6854f423.png" 
-                    alt="Bank Jakarta" 
-                    className="w-full h-full object-contain"
-                  />
+                  <img src="/assets/icons/shield-check.png" alt="Konfirmasi" className="w-full h-full object-contain" />
                 </div>
                 <div>
                   <span className="text-[10px] font-extrabold uppercase tracking-widest text-orange-200 block leading-tight">
-                    BANK JAKARTA · LEARNING CENTER
+                    LEARNING CENTER
                   </span>
                   <h4 className="font-bold text-base leading-tight">Konfirmasi Ulang Reservasi</h4>
                   <p className="text-xs text-orange-100 font-medium">Periksa kembali detail peminjaman sebelum disimpan</p>

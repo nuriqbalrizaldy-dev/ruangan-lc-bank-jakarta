@@ -14,7 +14,7 @@ export function generateInitialBookings(): Booking[] {
   return [
     {
       id: 1,
-      room_name: 'Think Room',
+      room_name: 'Hall 1',
       floor: 2,
       booking_date: today,
       start_time: '09:00',
@@ -28,7 +28,7 @@ export function generateInitialBookings(): Booking[] {
     },
     {
       id: 2,
-      room_name: 'Big Room',
+      room_name: 'Hall 2',
       floor: 2,
       booking_date: today,
       start_time: '13:00',
@@ -42,7 +42,7 @@ export function generateInitialBookings(): Booking[] {
     },
     {
       id: 3,
-      room_name: 'Competent Room',
+      room_name: 'Hall 1',
       floor: 3,
       booking_date: today,
       start_time: '08:30',
@@ -56,7 +56,7 @@ export function generateInitialBookings(): Booking[] {
     },
     {
       id: 4,
-      room_name: 'People Room',
+      room_name: 'Hall 2',
       floor: 3,
       booking_date: today,
       start_time: '14:00',
@@ -70,7 +70,7 @@ export function generateInitialBookings(): Booking[] {
     },
     {
       id: 5,
-      room_name: 'Great Room',
+      room_name: 'Hall 3',
       floor: 3,
       booking_date: tomorrow,
       start_time: '09:30',
@@ -84,7 +84,7 @@ export function generateInitialBookings(): Booking[] {
     },
     {
       id: 6,
-      room_name: 'Character Room',
+      room_name: 'Hall 4',
       floor: 3,
       booking_date: tomorrow,
       start_time: '13:00',
@@ -98,7 +98,7 @@ export function generateInitialBookings(): Booking[] {
     },
     {
       id: 7,
-      room_name: 'Think Room',
+      room_name: 'Dining Room',
       floor: 2,
       booking_date: dayAfter,
       start_time: '10:00',

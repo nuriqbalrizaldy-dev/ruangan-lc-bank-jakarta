@@ -258,15 +258,11 @@ export const ManageRoomsView: React.FC<ManageRoomsViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-zinc-200">
         <div>
           <div className="flex items-center gap-2 mb-1.5">
-            <div className="w-5 h-5 rounded-md bg-white border border-zinc-200 p-0.5 flex items-center justify-center shadow-2xs shrink-0">
-              <img 
-                src="/assets/aistudio/Logo_Bank_Jakarta_new_OK_Logogram_6854f423.png" 
-                alt="Bank Jakarta" 
-                className="w-full h-full object-contain"
-              />
+            <div className="w-6 h-6 rounded-md bg-white border border-zinc-200 p-0.5 flex items-center justify-center shadow-2xs shrink-0">
+              <img src="/assets/icons/gear.png" alt="Konfigurasi" className="w-full h-full object-contain" />
             </div>
             <span className="text-xs font-bold text-red-600 uppercase tracking-wider font-mono">
-              BANK JAKARTA · KONFIGURASI MASTER DATA
+              LEARNING CENTER · KONFIGURASI MASTER DATA
             </span>
           </div>
           <h2 className="text-2xl font-bold text-zinc-950 tracking-tight">
@@ -666,7 +662,7 @@ export const ManageRoomsView: React.FC<ManageRoomsViewProps> = ({
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
                       className="w-full px-3.5 py-2.5 text-sm bg-white border border-zinc-300 rounded-lg text-zinc-900 focus:outline-none focus:ring-2 focus:ring-red-500 font-semibold"
-                      placeholder="Contoh: Think Room"
+                      placeholder="Contoh: Hall 1"
                       required
                     />
                     <p className="text-[11px] text-zinc-500 mt-1">

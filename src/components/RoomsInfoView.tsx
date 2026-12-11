@@ -30,15 +30,11 @@ export const RoomsInfoView: React.FC<RoomsInfoViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-zinc-200">
         <div>
           <div className="flex items-center gap-2 mb-1.5">
-            <div className="w-5 h-5 rounded-md bg-white border border-zinc-200 p-0.5 flex items-center justify-center shadow-2xs shrink-0">
-              <img 
-                src="/assets/aistudio/Logo_Bank_Jakarta_new_OK_Logogram_6854f423.png" 
-                alt="Bank Jakarta" 
-                className="w-full h-full object-contain"
-              />
+            <div className="w-6 h-6 rounded-md bg-white border border-zinc-200 p-0.5 flex items-center justify-center shadow-2xs shrink-0">
+              <img src="/assets/icons/home.png" alt="Fasilitas" className="w-full h-full object-contain" />
             </div>
             <span className="text-xs font-bold text-red-600 uppercase tracking-wider font-mono">
-              BANK JAKARTA · SPESIFIKASI FASILITAS GEDUNG
+              LEARNING CENTER · SPESIFIKASI FASILITAS GEDUNG
             </span>
           </div>
           <h2 className="text-2xl font-bold text-zinc-950 tracking-tight">

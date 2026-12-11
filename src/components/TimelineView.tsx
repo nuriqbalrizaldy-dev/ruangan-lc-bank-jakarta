@@ -3,7 +3,6 @@ import {
   ChevronLeft, 
   ChevronRight, 
   Plus, 
-  Info,
   Calendar,
   ArrowRight,
   Clock
@@ -15,7 +14,7 @@ import { getRoomNamesList } from '../utils/validation';
 interface TimelineViewProps {
   bookings: Booking[];
   rooms?: Room[];
-  onNavigateToBookingWithPrefill: (roomName: string, time: string, date?: string) => void;
+  onNavigateToBookingWithPrefill: (roomName: string, time: string, date?: string, floor?: 1 | 2 | 3) => void;
 }
 
 // Helper untuk selalu mendapatkan hari Senin dari tanggal acuan
@@ -44,7 +43,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   // Selalu diinisialisasi pada hari Senin dari minggu saat ini
   const [currentMonday, setCurrentMonday] = useState<Date>(() => getMonday(new Date()));
   const [selectedFloorTab, setSelectedFloorTab] = useState<'all' | '1' | '2' | '3'>('all');
-  const [selectedDayDetails, setSelectedDayDetails] = useState<{ room: string; date: string; bookings: Booking[] } | null>(null);
+  const [selectedDayDetails, setSelectedDayDetails] = useState<{ room: string; floor: 1 | 2 | 3; date: string; bookings: Booking[] } | null>(null);
 
   // Buat 7 hari persis per-minggu (Senin s.d. Minggu)
   const daysList = useMemo(() => {
@@ -113,9 +112,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
     return allRooms;
   }, [allRooms, selectedFloorTab]);
 
-  const getRoomBookingsForDay = (roomName: string, dateStr: string) => {
+  const getRoomBookingsForDay = (roomName: string, floor: 1 | 2 | 3, dateStr: string) => {
     return bookings.filter((b) => {
-      if (b.booking_date !== dateStr) return false;
+      if (b.booking_date !== dateStr || b.floor !== floor) return false;
       const roomsList = b.room_names && b.room_names.length > 0
         ? b.room_names
         : getRoomNamesList(b.room_name);
@@ -129,15 +128,11 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-4 border-b border-zinc-200">
         <div>
           <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-            <div className="w-5 h-5 rounded-md bg-white border border-zinc-200 p-0.5 flex items-center justify-center shadow-2xs shrink-0">
-              <img 
-                src="/assets/aistudio/Logo_Bank_Jakarta_new_OK_Logogram_6854f423.png" 
-                alt="Bank Jakarta" 
-                className="w-full h-full object-contain"
-              />
+            <div className="w-6 h-6 rounded-md bg-white border border-zinc-200 p-0.5 flex items-center justify-center shadow-2xs shrink-0">
+              <img src="/assets/icons/chart-up.png" alt="Timeline" className="w-full h-full object-contain" />
             </div>
             <span className="text-xs font-bold text-red-600 uppercase tracking-wider font-mono">
-              BANK JAKARTA
+              LEARNING CENTER
             </span>
             <span className="text-zinc-300">·</span>
             <span className="text-xs text-zinc-600 font-semibold">
@@ -151,9 +146,6 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
           <h2 className="text-2xl font-bold text-zinc-950 tracking-tight">
             Timeline Ketersediaan Mingguan
           </h2>
-          <p className="text-sm text-zinc-600 mt-0.5">
-            Jadwal ketersediaan ruangan disajikan per minggu penuh (Senin s.d. Minggu). Gunakan tombol untuk berpindah ke minggu selanjutnya.
-          </p>
         </div>
 
         {/* Navigation Control Buttons */}
@@ -264,7 +256,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 : 'text-zinc-600 hover:text-black'
             }`}
           >
-            🏢 Lantai 1 (2 Ruang)
+            🏢 Lantai 1 ({allRooms.filter((r) => r.floor === 1).length} Ruang)
           </button>
           <button
             onClick={() => setSelectedFloorTab('2')}
@@ -274,7 +266,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 : 'text-zinc-600 hover:text-black'
             }`}
           >
-            🏢 Lantai 2 (2 Ruang)
+            🏢 Lantai 2 ({allRooms.filter((r) => r.floor === 2).length} Ruang)
           </button>
           <button
             onClick={() => setSelectedFloorTab('3')}
@@ -284,13 +276,13 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 : 'text-zinc-600 hover:text-black'
             }`}
           >
-            🏢 Lantai 3 (4 Ruang)
+            🏢 Lantai 3 ({allRooms.filter((r) => r.floor === 3).length} Ruang)
           </button>
         </div>
       </div>
 
       {/* Weekly Matrix Table (Senin - Minggu) */}
-      <div className="bg-white rounded-xl border border-zinc-200 shadow-xs overflow-hidden">
+      <div className="bg-white rounded-xl border border-zinc-200 shadow-xs overflow-hidden lc-card">
         <div className="px-5 py-3 border-b border-zinc-200 bg-zinc-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
             <span className="font-bold text-zinc-900">
@@ -361,17 +353,17 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
 
                   {/* 7 Daily Cells for this room */}
                   {daysList.map((day) => {
-                    const roomDayBookings = getRoomBookingsForDay(room.name, day.dateStr);
+                    const roomDayBookings = getRoomBookingsForDay(room.name, room.floor, day.dateStr);
                     const bookingCount = roomDayBookings.length;
 
                     // 1. Ruangan Kosong
                     if (bookingCount === 0) {
                       return (
-                        <td key={day.dateStr} className="p-2 border-r border-zinc-100 align-top">
+                        <td key={day.dateStr} className={`p-2 border-r border-zinc-100 align-top ${day.isToday ? 'bg-orange-50/40' : ''}`}>
                           <button
-                            onClick={() => onNavigateToBookingWithPrefill(room.name, '09:00', day.dateStr)}
+                            onClick={() => onNavigateToBookingWithPrefill(room.name, '09:00', day.dateStr, room.floor)}
                             className="w-full min-h-[74px] p-2 rounded-lg bg-zinc-50/80 hover:bg-orange-50/80 border border-zinc-200 hover:border-orange-300 text-left transition-all group flex flex-col justify-between cursor-pointer"
-                            title={`Ruangan ${room.name} kosong pada ${day.dayName}, ${day.formattedDate}. Klik untuk booking.`}
+                            title={`Ruangan ${room.name} (Lantai ${room.floor}) kosong pada ${day.dayName}, ${day.formattedDate}. Klik untuk booking.`}
                           >
                             <div>
                               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-zinc-600 group-hover:text-orange-700">
@@ -394,9 +386,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     if (bookingCount === 1) {
                       const b = roomDayBookings[0];
                       return (
-                        <td key={day.dateStr} className="p-2 border-r border-zinc-100 align-top">
+                        <td key={day.dateStr} className={`p-2 border-r border-zinc-100 align-top ${day.isToday ? 'bg-orange-50/40' : ''}`}>
                           <div
-                            onClick={() => setSelectedDayDetails({ room: room.name, date: day.dateStr, bookings: roomDayBookings })}
+                            onClick={() => setSelectedDayDetails({ room: room.name, floor: room.floor, date: day.dateStr, bookings: roomDayBookings })}
                             className="w-full min-h-[74px] p-2 rounded-lg bg-orange-50/90 hover:bg-orange-100 border border-orange-200 text-left transition-all cursor-pointer flex flex-col justify-between shadow-2xs"
                             title="Klik untuk melihat rincian agenda atau sisa jam kosong"
                           >
@@ -425,9 +417,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
 
                     // 3. Ruangan Terisi 2+ Agenda (Padat)
                     return (
-                      <td key={day.dateStr} className="p-2 border-r border-zinc-100 align-top">
+                      <td key={day.dateStr} className={`p-2 border-r border-zinc-100 align-top ${day.isToday ? 'bg-orange-50/40' : ''}`}>
                         <div
-                          onClick={() => setSelectedDayDetails({ room: room.name, date: day.dateStr, bookings: roomDayBookings })}
+                          onClick={() => setSelectedDayDetails({ room: room.name, floor: room.floor, date: day.dateStr, bookings: roomDayBookings })}
                           className="w-full min-h-[74px] p-2 rounded-lg bg-red-50 hover:bg-red-100/90 border border-red-200 text-left transition-all cursor-pointer flex flex-col justify-between shadow-2xs"
                           title="Klik untuk melihat detail jam agenda yang sudah terisi"
                         >
@@ -494,7 +486,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
               <div>
                 <h4 className="text-base font-bold text-zinc-950">
-                  Rincian Jadwal: {selectedDayDetails.room}
+                  Rincian Jadwal: {selectedDayDetails.room} (Lantai {selectedDayDetails.floor})
                 </h4>
                 <p className="text-xs text-zinc-500 font-medium mt-0.5">
                   Tanggal: <span className="font-mono font-bold text-red-600">{selectedDayDetails.date}</span>
@@ -551,9 +543,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               <button
                 onClick={() => {
                   const room = selectedDayDetails.room;
+                  const floor = selectedDayDetails.floor;
                   const date = selectedDayDetails.date;
                   setSelectedDayDetails(null);
-                  onNavigateToBookingWithPrefill(room, '09:00', date);
+                  onNavigateToBookingWithPrefill(room, '09:00', date, floor);
                 }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors shadow-sm shadow-red-600/30 cursor-pointer"
               >
@@ -565,18 +558,6 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         </div>
       )}
 
-      {/* Info Card Petunjuk */}
-      <div className="bg-zinc-50 p-4 rounded-xl border border-zinc-200 text-xs text-zinc-600 flex items-start gap-2.5">
-        <Info className="w-4 h-4 text-orange-500 shrink-0 mt-0.5" />
-        <div>
-          <p className="font-bold text-zinc-900">Petunjuk Navigasi Timeline Mingguan:</p>
-          <p className="text-[11px] text-zinc-600 mt-0.5 leading-relaxed">
-            - Tampilan diformat eksklusif <strong>per minggu (Senin s.d. Minggu)</strong>.<br />
-            - Gunakan tombol <strong>&quot;Minggu Selanjutnya ▶&quot;</strong> untuk melihat ketersediaan minggu depan, atau <strong>&quot;◀ Minggu Sebelumnya&quot;</strong> untuk melihat riwayat minggu lalu.<br />
-            - Indikator warna: <strong>Putih</strong> (Kosong bebas), <strong>Orange</strong> (Terisi 1 agenda), dan <strong>Merah</strong> (Terisi 2+ agenda/padat).
-          </p>
-        </div>
-      </div>
     </div>
   );
 };

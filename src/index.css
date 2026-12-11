@@ -1,15 +1,148 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* ---------- Design tokens ---------- */
+:root {
+  --lc-red: #dc2626;
+  --lc-orange: #ea580c;
+  --lc-ink: #0f1115;
+  --lc-canvas: #f6f4f1;
+  --lc-line: #e7e3de;
+  --lc-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background-color: #f8fafc;
+    background-color: var(--lc-canvas);
     color: #0f172a;
     -webkit-font-smoothing: antialiased;
   }
-  
+
   code, kbd, samp, pre {
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--lc-orange);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  ::selection {
+    background: rgba(234, 88, 12, 0.22);
+  }
+}
+
+/* ---------- App canvas: soft brand glow behind content ---------- */
+.lc-canvas {
+  background-color: var(--lc-canvas);
+  background-image:
+    radial-gradient(900px 420px at 92% -8%, rgba(234, 88, 12, 0.10), transparent 60%),
+    radial-gradient(700px 380px at 8% 108%, rgba(220, 38, 38, 0.07), transparent 60%);
+  background-attachment: fixed;
+}
+
+/* ---------- Sidebar surface ---------- */
+.lc-sidebar {
+  background:
+    radial-gradient(260px 200px at 0% 0%, rgba(234, 88, 12, 0.22), transparent 70%),
+    radial-gradient(240px 240px at 100% 100%, rgba(220, 38, 38, 0.16), transparent 70%),
+    #0c0d10;
+}
+
+/* ---------- Cards & interactive polish (dipakai di semua view) ---------- */
+.lc-card {
+  border-color: var(--lc-line) !important;
+  box-shadow: 0 1px 2px rgba(15, 17, 21, 0.04), 0 8px 24px -12px rgba(15, 17, 21, 0.10);
+  transition: transform 0.35s var(--lc-ease), box-shadow 0.35s var(--lc-ease), border-color 0.2s ease;
+}
+.lc-card-hover:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 2px 4px rgba(15, 17, 21, 0.05), 0 18px 36px -14px rgba(220, 38, 38, 0.28);
+}
+
+/* Semua tombol & tab terasa "menekan" saat diklik */
+main button:not(:disabled) {
+  transition: transform 0.18s var(--lc-ease), background-color 0.2s ease, color 0.2s ease,
+    border-color 0.2s ease, box-shadow 0.25s ease, opacity 0.2s ease;
+}
+main button:not(:disabled):active {
+  transform: scale(0.96);
+}
+
+/* Baris tabel menyorot halus saat disentuh */
+main tbody tr {
+  transition: background-color 0.2s ease;
+}
+main tbody tr:hover {
+  background-color: rgba(234, 88, 12, 0.05);
+}
+
+/* Input fokus lebih hidup */
+main input, main select, main textarea {
+  transition: border-color 0.2s ease, box-shadow 0.25s ease, background-color 0.2s ease;
+}
+main input:focus, main select:focus, main textarea:focus {
+  box-shadow: 0 0 0 4px rgba(234, 88, 12, 0.14);
+  border-color: var(--lc-orange);
+  outline: none;
+}
+
+/* Garis aksen pada kartu KPI menyapu masuk saat halaman tampil */
+@keyframes lc-sweep {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+.lc-sweep > .absolute.top-0.h-1 {
+  transform-origin: left;
+  animation: lc-sweep 0.9s var(--lc-ease) 0.25s both;
+}
+
+/* Titik status "Ready" berdenyut */
+@keyframes lc-pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.55); }
+  100% { box-shadow: 0 0 0 8px rgba(249, 115, 22, 0); }
+}
+.lc-live-dot {
+  animation: lc-pulse 1.8s ease-out infinite;
+}
+
+/* Skeleton shimmer untuk status memuat */
+@keyframes lc-shimmer {
+  from { background-position: -200% 0; }
+  to   { background-position: 200% 0; }
+}
+.lc-shimmer {
+  background: linear-gradient(90deg, #ebe7e2 25%, #f7f4f1 50%, #ebe7e2 75%);
+  background-size: 200% 100%;
+  animation: lc-shimmer 1.4s linear infinite;
+}
+
+/* Modal/dialog yang dulu memakai animate-in (tidak aktif) kini benar-benar beranimasi */
+@keyframes lc-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes lc-pop {
+  from { opacity: 0; transform: translateY(14px) scale(0.96); }
+  to   { opacity: 1; transform: none; }
+}
+.animate-in { animation: lc-fade 0.2s ease-out both; }
+.animate-in.zoom-in-95 { animation: lc-pop 0.28s var(--lc-ease) both; }
+.fixed.inset-0 > .animate-in { animation: lc-pop 0.3s var(--lc-ease) both; }
+.fixed.inset-0.animate-in { animation: lc-fade 0.2s ease-out both; }
+
+/* Scrollbar tipis */
+* { scrollbar-width: thin; scrollbar-color: #cfc8c0 transparent; }
+
+/* ---------- Hormati pengaturan "kurangi gerakan" ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -13,7 +13,37 @@ export interface Room {
 
 export type RoomLayout = string;
 
-export const DEFAULT_LAYOUTS: string[] = ['Classroom', 'U-Shape', 'Theater'];
+export const DEFAULT_LAYOUTS: string[] = ['Classroom', 'U-Shape', 'Theater', 'Round Table'];
+
+export const LAYOUT_CAPACITY_PER_ROOM: Record<string, number> = {
+  'Round Table': 10,
+  'U-Shape': 14,
+  Classroom: 20,
+  Theater: 25
+};
+
+export function isFixedCapacityRoom(floor?: number, roomName?: string): boolean {
+  if (floor === 1) return true;
+  if (roomName && roomName.trim().toLowerCase() === 'dining room') return true;
+  return false;
+}
+
+export function getEffectiveRoomCapacity(
+  roomCapacity: number,
+  layoutName?: string,
+  room?: { floor?: number; name?: string }
+): number {
+  if (room && isFixedCapacityRoom(room.floor, room.name)) {
+    return roomCapacity;
+  }
+  if (!layoutName) return roomCapacity;
+  const normalized = layoutName.trim().toLowerCase();
+  const matchedEntry = Object.entries(LAYOUT_CAPACITY_PER_ROOM).find(
+    ([key]) => key.toLowerCase() === normalized
+  );
+  if (!matchedEntry) return roomCapacity;
+  return Math.min(roomCapacity, matchedEntry[1]);
+}
 
 export interface LayoutConfig {
   id: string;
@@ -23,9 +53,10 @@ export interface LayoutConfig {
 }
 
 export const INITIAL_LAYOUTS_CONFIG: LayoutConfig[] = [
-  { id: 'classroom', name: 'Classroom', description: 'Meja dan kursi menghadap panggung/layar (cocok untuk materi teknis & ujian)' },
-  { id: 'u-shape', name: 'U-Shape', description: 'Meja melingkar tapal kuda (cocok untuk diskusi terbuka & workshop interaktif)' },
-  { id: 'theater', name: 'Theater', description: 'Susunan kursi tanpa meja menghadap panggung (kapasitas audiens maksimal)' }
+  { id: 'classroom', name: 'Classroom', description: 'Meja dan kursi menghadap panggung/layar (maks 20 orang/ruang)' },
+  { id: 'u-shape', name: 'U-Shape', description: 'Meja melingkar tapal kuda (maks 14 orang/ruang)' },
+  { id: 'theater', name: 'Theater', description: 'Susunan kursi biasa atau kursi kuliah (kursi yang ada mejanya) menghadap panggung (maks 25 orang/ruang)' },
+  { id: 'round-table', name: 'Round Table', description: 'Meja bundar berkelompok (maks 10 orang/ruang)' }
 ];
 
 export interface Booking {
@@ -47,70 +78,78 @@ export interface Booking {
 export const ROOMS_MASTER: Room[] = [
   // Lantai 1
   {
-    id: 'meeting-room-1',
-    name: 'Ruang Meeting 1',
-    floor: 1,
-    capacity: 8,
-    description: 'Ruang rapat koordinasi unit kerja, presentasi internal, dan diskusi terarah.',
-    facilities: ['Smart TV 55"', 'Whiteboard Kaca', 'Video Conference Cam', 'AC Sentral', 'High-Speed Wi-Fi']
-  },
-  {
-    id: 'meeting-room-2',
-    name: 'Ruang Meeting 2',
+    id: 'meeting-kecil',
+    name: 'Ruang Meeting Kecil',
     floor: 1,
     capacity: 4,
     description: 'Ruang rapat terbatas, wawancara khusus, dan diskusi privat.',
     facilities: ['Display Monitor 43"', 'Whiteboard Kaca', 'AC Sentral', 'Ergonomic Chairs', 'Power Socket per Meja']
   },
+  {
+    id: 'meeting-besar',
+    name: 'Ruang Meeting Besar',
+    floor: 1,
+    capacity: 8,
+    description: 'Ruang rapat koordinasi unit kerja, presentasi internal, dan diskusi terarah.',
+    facilities: ['Smart TV 55"', 'Whiteboard Kaca', 'Video Conference Cam', 'AC Sentral', 'High-Speed Wi-Fi']
+  },
   // Lantai 2
   {
-    id: 'think-room',
-    name: 'Think Room',
+    id: 'lt2-hall-1',
+    name: 'Hall 1',
     floor: 2,
     capacity: 25,
-    description: 'Ruang diskusi intensif, perumusan ide, dan brainstorming tim inovasi.',
+    description: 'Ruang pelatihan fleksibel Lantai 2 untuk workshop, diskusi tim, dan presentasi teknis.',
     facilities: ['Smart TV 65"', 'Whiteboard Kaca', 'Video Conference Cam', 'AC Sentral', 'High-Speed Wi-Fi']
   },
   {
-    id: 'big-room',
-    name: 'Big Room',
+    id: 'lt2-hall-2',
+    name: 'Hall 2',
     floor: 2,
     capacity: 25,
-    description: 'Ruang pelatihan utama dengan tata ruang fleksibel untuk workshop dan presentasi teknis.',
+    description: 'Ruang pelatihan utama Lantai 2 dengan tata ruang fleksibel untuk seminar dan workshop.',
     facilities: ['Proyektor HD Laser', 'Sound System & Mic Wireless', 'Flipchart', 'AC Sentral', 'Power Outlet per Meja']
+  },
+  {
+    id: 'lt2-dining-room',
+    name: 'Dining Room',
+    floor: 2,
+    capacity: 15,
+    description: 'Ruang makan, jamuan peserta pelatihan, dan area ramah tamah di Lantai 2.',
+    facilities: ['Meja & Kursi Dining', 'Buffet Counter', 'Audio Background', 'AC Sentral', 'High-Speed Wi-Fi']
   },
   // Lantai 3
   {
-    id: 'competent-room',
-    name: 'Competent Room',
+    id: 'lt3-hall-1',
+    name: 'Hall 1',
     floor: 3,
     capacity: 25,
-    description: 'Ruang sertifikasi kompetensi, pelatihan asesmen, dan uji keterampilan profesional.',
+    description: 'Ruang pelatihan dan sertifikasi kompetensi Lantai 3 dengan dukungan perangkat presentasi.',
     facilities: ['Proyektor Full HD', 'Podium Pengajar', 'Dual Screen Display', 'AC Sentral', 'Ergonomic Chairs']
   },
   {
-    id: 'people-room',
-    name: 'People Room',
+    id: 'lt3-hall-2',
+    name: 'Hall 2',
     floor: 3,
     capacity: 25,
-    description: 'Ruang pelatihan interpersonal skill, sesi coaching, dan pelatihan human capital.',
-    facilities: ['Smart Board Interaktif', 'Microphone Condenser', 'Sofa & Roundtable Area', 'AC Sentral']
+    description: 'Ruang pelatihan interpersonal skill, sesi coaching, dan workshop kolaboratif Lantai 3.',
+    facilities: ['Smart Board Interaktif', 'Microphone Condenser', 'AC Sentral', 'High-Speed Wi-Fi']
   },
   {
-    id: 'great-room',
-    name: 'Great Room',
+    id: 'lt3-hall-3',
+    name: 'Hall 3',
     floor: 3,
     capacity: 25,
-    description: 'Ruang seminar eksekutif, rapat koordinasi pimpinan, dan briefing strategis.',
-    facilities: ['Video Wall 4K', 'Boundary Microphone System', 'Executive Leather Seats', 'AC Sentral']
+    description: 'Ruang seminar eksekutif, rapat koordinasi pimpinan, dan briefing strategis Lantai 3.',
+    facilities: ['Video Wall 4K', 'Boundary Microphone System', 'Executive Seats', 'AC Sentral']
   },
   {
-    id: 'character-room',
-    name: 'Character Room',
+    id: 'lt3-hall-4',
+    name: 'Hall 4',
     floor: 3,
     capacity: 25,
-    description: 'Ruang pembinaan budaya kerja, program orientasi pegawai baru, dan sesi konseling.',
-    facilities: ['Projector Screen', 'Circle Discussion Layout', 'Whiteboard Wall', 'AC Sentral']
+    description: 'Ruang pembinaan budaya kerja, program orientasi pegawai, dan pelatihan terpadu Lantai 3.',
+    facilities: ['Projector Screen', 'Whiteboard Wall', 'Sound System', 'AC Sentral']
   }
 ];
 

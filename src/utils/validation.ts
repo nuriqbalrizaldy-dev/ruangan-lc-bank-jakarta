@@ -7,7 +7,7 @@ export interface CollisionResult {
 }
 
 /**
- * Memecah string nama ruangan gabungan (contoh "Think Room + Big Room")
+ * Memecah string nama ruangan gabungan (contoh "Hall 1 + Hall 2")
  * atau array menjadi daftar nama ruangan individual.
  */
 export function getRoomNamesList(roomNameOrNames: string | string[]): string[] {
@@ -31,12 +31,16 @@ export function checkBookingCollision(
   bookingDate: string,
   startTime: string,
   endTime: string,
-  excludeId?: number
+  excludeId?: number,
+  floor?: number
 ): CollisionResult {
   const targetRooms = getRoomNamesList(roomNameOrNames);
 
   const conflicting = bookings.filter((b) => {
     if (excludeId !== undefined && b.id === excludeId) {
+      return false;
+    }
+    if (floor !== undefined && b.floor !== floor) {
       return false;
     }
     if (b.booking_date !== bookingDate) {
@@ -73,7 +77,7 @@ export function checkBookingCollision(
     return {
       hasCollision: true,
       conflictingBookings: conflicting,
-      errorMessage: `⛔ JADWAL BENTROK: Ruangan "${roomLabel}" (atau bagian dari ruangan yang digabungkan ini) sudah dipesan pada tanggal ${bookingDate} untuk agenda: ${details}. Silakan pilih jam atau ruangan lain.`
+      errorMessage: `⛔ JADWAL BENTROK: Ruangan "${roomLabel}"${floor !== undefined ? ` (Lantai ${floor})` : ''} (atau bagian dari ruangan yang digabungkan ini) sudah dipesan pada tanggal ${bookingDate} untuk agenda: ${details}. Silakan pilih jam atau ruangan lain.`
     };
   }
 
@@ -121,7 +125,8 @@ export function checkMultiDayBookingCollision(
   endDate: string,
   startTime: string,
   endTime: string,
-  excludeId?: number
+  excludeId?: number,
+  floor?: number
 ): CollisionResult {
   const dates = getDateRangeList(startDate, endDate);
   if (dates.length === 0) {
@@ -132,14 +137,14 @@ export function checkMultiDayBookingCollision(
   const conflictLines: string[] = [];
 
   for (const dateStr of dates) {
-    const res = checkBookingCollision(bookings, roomNameOrNames, dateStr, startTime, endTime, excludeId);
+    const res = checkBookingCollision(bookings, roomNameOrNames, dateStr, startTime, endTime, excludeId, floor);
     if (res.hasCollision) {
       res.conflictingBookings.forEach((cb) => {
         if (!allConflicting.some((x) => x.id === cb.id)) {
           allConflicting.push(cb);
         }
         conflictLines.push(
-          `${dateStr}: "${cb.event_name}" di ${cb.room_name} oleh ${cb.booker_name} (${cb.start_time} - ${cb.end_time} WIB)`
+          `${dateStr}: "${cb.event_name}" di ${cb.room_name} (Lantai ${cb.floor}) oleh ${cb.booker_name} (${cb.start_time} - ${cb.end_time} WIB)`
         );
       });
     }
@@ -152,7 +157,7 @@ export function checkMultiDayBookingCollision(
     return {
       hasCollision: true,
       conflictingBookings: allConflicting,
-      errorMessage: `⛔ JADWAL BENTROK: Ruangan "${roomLabel}" sudah dipesan pada jadwal: ${conflictLines.join('; ')}. Silakan pilih tanggal, jam, atau ruangan lain.`
+      errorMessage: `⛔ JADWAL BENTROK: Ruangan "${roomLabel}"${floor !== undefined ? ` (Lantai ${floor})` : ''} sudah dipesan pada jadwal: ${conflictLines.join('; ')}. Silakan pilih tanggal, jam, atau ruangan lain.`
     };
   }
 
