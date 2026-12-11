@@ -72,7 +72,65 @@ main button:not(:disabled) {
     border-color 0.2s ease, box-shadow 0.25s ease, opacity 0.2s ease;
 }
 main button:not(:disabled):active {
-  transform: scale(0.96);
+  transform: translateY(2px) scale(0.98);
+}
+
+/* ---------- Tombol 3D: tepi tebal di bawah + kilau di atas ---------- */
+main button[class*="bg-"]:not([class*="bg-transparent"]):not([class*="text-left"]):not([class*="min-h-"]),
+.lc-btn3d {
+  --edge: #cfc8c0;
+  --glow: rgba(15, 17, 21, 0.12);
+  position: relative;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 3px 0 var(--edge),
+    0 7px 12px -4px var(--glow);
+  transform: translateY(0);
+}
+/* Merah / oranye (aksi utama) */
+main button[class*="bg-red-"]:not([class*="bg-red-50"]):not([class*="bg-red-100"]),
+main button[class*="from-red-600"],
+main button[class*="bg-orange-500"],
+main button[class*="bg-orange-600"] {
+  --edge: #991b1b;
+  --glow: rgba(220, 38, 38, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 3px 0 var(--edge),
+    0 8px 14px -4px var(--glow);
+}
+/* Hijau */
+main button[class*="bg-emerald-"]:not([class*="bg-emerald-50"]):not([class*="bg-emerald-100"]) {
+  --edge: #065f46;
+  --glow: rgba(5, 150, 105, 0.4);
+}
+/* Gelap */
+main button[class*="bg-zinc-900"], main button[class*="bg-zinc-950"], main button[class*="bg-black"] {
+  --edge: #000;
+  --glow: rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 3px 0 var(--edge), 0 8px 14px -4px var(--glow);
+}
+main button[class*="bg-"]:not(:disabled):not([class*="text-left"]):not([class*="min-h-"]):not([class*="bg-transparent"]):hover {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 4px 0 var(--edge),
+    0 12px 18px -6px var(--glow);
+}
+main button[class*="bg-"]:not(:disabled):not([class*="text-left"]):not([class*="min-h-"]):not([class*="bg-transparent"]):active {
+  transform: translateY(3px) scale(0.99);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.18), 0 0 0 var(--edge), 0 2px 4px -2px var(--glow);
+}
+/* Tombol nonaktif tampak datar */
+main button:disabled {
+  box-shadow: none !important;
+}
+/* Penanda menu aktif di sidebar */
+.lc-pill {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 3px 0 #7f1d1d,
+    0 10px 18px -6px rgba(220, 38, 38, 0.6) !important;
 }
 
 /* Baris tabel menyorot halus saat disentuh */

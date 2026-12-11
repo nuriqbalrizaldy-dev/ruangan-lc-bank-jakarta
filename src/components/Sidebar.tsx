@@ -89,7 +89,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {isActive && (
                 <motion.span
                   layoutId="sidebar-active-pill"
-                  className="absolute inset-0 rounded-xl bg-gradient-to-r from-red-600 to-orange-600 shadow-lg shadow-red-600/30"
+                  className="lc-pill absolute inset-0 rounded-xl bg-gradient-to-r from-red-600 to-orange-600"
                   transition={{ type: 'spring', stiffness: 380, damping: 32 }}
                 />
               )}
