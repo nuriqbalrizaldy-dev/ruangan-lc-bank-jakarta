@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { motion } from 'motion/react';
 import { 
   ChevronLeft, 
   ChevronRight, 
@@ -238,46 +239,38 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-semibold text-zinc-600">Filter Lantai:</span>
         <div className="inline-flex flex-wrap p-1 bg-zinc-100 rounded-lg gap-1">
-          <button
-            onClick={() => setSelectedFloorTab('all')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors cursor-pointer ${
-              selectedFloorTab === 'all'
-                ? 'bg-black text-white shadow-2xs'
-                : 'text-zinc-600 hover:text-black'
-            }`}
-          >
-            Semua Lantai ({allRooms.length} Ruang)
-          </button>
-          <button
-            onClick={() => setSelectedFloorTab('1')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors cursor-pointer ${
-              selectedFloorTab === '1'
-                ? 'bg-zinc-900 text-white shadow-2xs'
-                : 'text-zinc-600 hover:text-black'
-            }`}
-          >
-            🏢 Lantai 1 ({allRooms.filter((r) => r.floor === 1).length} Ruang)
-          </button>
-          <button
-            onClick={() => setSelectedFloorTab('2')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors cursor-pointer ${
-              selectedFloorTab === '2'
-                ? 'bg-red-600 text-white shadow-2xs'
-                : 'text-zinc-600 hover:text-black'
-            }`}
-          >
-            🏢 Lantai 2 ({allRooms.filter((r) => r.floor === 2).length} Ruang)
-          </button>
-          <button
-            onClick={() => setSelectedFloorTab('3')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors cursor-pointer ${
-              selectedFloorTab === '3'
-                ? 'bg-orange-600 text-white shadow-2xs'
-                : 'text-zinc-600 hover:text-black'
-            }`}
-          >
-            🏢 Lantai 3 ({allRooms.filter((r) => r.floor === 3).length} Ruang)
-          </button>
+          {[
+            { id: 'all', label: `Semua Lantai (${allRooms.length} Ruang)`, color: '#000000', edge: '#3f3f46' },
+            { id: '1', label: `🏢 Lantai 1 (${allRooms.filter((r) => r.floor === 1).length} Ruang)`, color: '#18181b', edge: '#52525b' },
+            { id: '2', label: `🏢 Lantai 2 (${allRooms.filter((r) => r.floor === 2).length} Ruang)`, color: '#dc2626', edge: '#991b1b' },
+            { id: '3', label: `🏢 Lantai 3 (${allRooms.filter((r) => r.floor === 3).length} Ruang)`, color: '#ea580c', edge: '#9a3412' }
+          ].map((tab) => {
+            const isActive = selectedFloorTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSelectedFloorTab(tab.id as typeof selectedFloorTab)}
+                className={`relative px-3 py-1.5 text-xs font-bold rounded-md cursor-pointer transition-colors duration-200 ${
+                  isActive ? 'text-white' : 'text-zinc-600 hover:text-black'
+                }`}
+              >
+                {isActive && (
+                  <motion.span
+                    layoutId="floor-filter-pill"
+                    className="absolute inset-0 rounded-md"
+                    initial={false}
+                    animate={{
+                      backgroundColor: tab.color,
+                      boxShadow: `inset 0 1px 0 rgba(255,255,255,0.25), 0 3px 0 ${tab.edge}, 0 8px 12px -4px rgba(0,0,0,0.3)`
+                    }}
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  />
+                )}
+                <span className="relative z-10">{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
